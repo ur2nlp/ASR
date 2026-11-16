@@ -122,7 +122,12 @@ def collect_runs(
                 "has_state": state_path.exists(),
             }
         )
-    return pd.DataFrame(rows)
+    runs = pd.DataFrame(rows)
+    # keep the metric numeric when no run has a score yet: an all-None column would be
+    # object dtype, which plotnine rejects as a discrete value on a continuous scale
+    if not runs.empty:
+        runs[metric] = runs[metric].astype(float)
+    return runs
 
 
 def complete_grid(runs: pd.DataFrame, metric: str) -> pd.DataFrame:
