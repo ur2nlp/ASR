@@ -11,15 +11,19 @@ Runs without `split.test_remainder` (the naive LOTO folds) are skipped: they use
 test set, so their WER is not comparable with the matched pairs. A cell with no test score
 yet is drawn as a labelled placeholder instead of being silently dropped.
 
-Each panel is labelled with the size of T's test half, and panels are ordered by it, largest
-first. The segment count is what the runs actually evaluated (test runtime x samples per
-second from the trainer state). Hours come from `--sizes`, a CSV of `transcriber,test_hours`;
+Each panel is labelled with the size of T's test set (half of T in v1, a fixed ~5 h in v2),
+and panels are ordered by it, largest first. The segment count is what the runs actually
+evaluated (test runtime x samples per second from the trainer state). Hours come from `--sizes`, a CSV of `transcriber,test_hours`;
 use *usable* (<= 30 s) hours there, not the `hours` in the split's `split.yaml`, which are
 counted before the length filter and overstate the short-segment-biased folds by up to ~3x.
 
+`--corpus` picks the run pattern, sizes CSV, output path and caption of one grid together
+(v1: `loto-*` runs on the original corpus; v2: `loto2-*` runs on the forced-alignment corpus
+with a fixed 5 h test set); any of the first three can still be overridden on its own.
+
 Usage:
     python tools/loto_bar_plot.py
-    python tools/loto_bar_plot.py --output plots/loto_test_wer.png --csv outputs/loto_test_wer.csv
+    python tools/loto_bar_plot.py --corpus v1 --csv outputs/loto_test_wer.csv
 """
 
 import argparse
@@ -37,26 +41,67 @@ WITHOUT_LABEL = "without T"
 FILL_COLORS = {WITHOUT_LABEL: "#eb6834", WITH_LABEL: "#2a78d6"}
 VOCAB_ORDER = ["pretrained", "FOCUS"]
 
+# per-grid defaults; the caption facts come from the split dry runs in .claude/zulu_loto.md
+CORPUS_PRESETS = {
+    "v1": {
+        "pattern": r"loto-.*",
+        "sizes": Path("outputs/loto_test_sizes.csv"),
+        "output": Path("plots/loto_test_wer.png"),
+        "caption": (
+            "Within a panel all bars share one test set. Compare within a panel, "
+            "not across: training sizes differ (49-86 h)\nand the 38f6f23e, a5d2e6b9, "
+            "71f4256c test sets are short-segment biased (.claude/long_segments.md)."
+        ),
+    },
+    "v2": {
+        "pattern": r"loto2-.*",
+        "sizes": Path("outputs/loto2_test_sizes.csv"),
+        "output": Path("plots/loto2_test_wer.png"),
+        "caption": (
+            "Within a panel all bars share one test set (~5 h of T). Compare within a panel, "
+            "not across: training sizes differ (82-112 h)\nand T's share of the with-T "
+            "training data ranges from 4% (71f4256c) to 50% (a5761223)."
+        ),
+    },
+}
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1])
     parser.add_argument("--states-dir", type=Path, default=Path("outputs/trainer_states"))
     parser.add_argument("--configs-dir", type=Path, default=Path("outputs/configs"))
     parser.add_argument(
+        "--corpus",
+        choices=sorted(CORPUS_PRESETS),
+        default="v2",
+        help="grid whose defaults to use for --pattern, --sizes, --output and the caption",
+    )
+    parser.add_argument(
         "--pattern",
-        default=r"loto-.*",
+        default=None,
         help="regex fullmatched against experiment ids (config file stems)",
     )
     parser.add_argument("--metric", default="test_wer")
-    parser.add_argument("--output", type=Path, default=Path("plots/loto_test_wer.png"))
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--csv", type=Path, default=None, help="also write the table here")
     parser.add_argument(
         "--sizes",
         type=Path,
-        default=Path("outputs/loto_test_sizes.csv"),
-        help="CSV of transcriber,test_hours (usable hours of T's test half); optional",
+        default=None,
+        help="CSV of transcriber,test_hours (usable hours of T's test set); optional",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    # fill unset options from the corpus preset
+    preset = CORPUS_PRESETS[args.corpus]
+    if args.pattern is None:
+        args.pattern = preset["pattern"]
+    if args.sizes is None:
+        args.sizes = preset["sizes"]
+    if args.output is None:
+        args.output = preset["output"]
+    args.caption = preset["caption"]
+    return args
 
 
 def read_test_results(state_path: Path, metric: str) -> tuple[float | None, int | None]:
@@ -194,7 +239,7 @@ def test_set_sizes(cells: pd.DataFrame, test_hours: dict[str, float]) -> pd.Data
                 "transcriber": transcriber,
                 "test_hours": hours,
                 "test_segments": segments,
-                "panel": f"{transcriber}\nT test half: {size_text}",
+                "panel": f"{transcriber}\nT test set: {size_text}",
             }
         )
     sizes = pd.DataFrame(rows)
@@ -207,7 +252,12 @@ def test_set_sizes(cells: pd.DataFrame, test_hours: dict[str, float]) -> pd.Data
     return sizes.reset_index(drop=True)
 
 
-def build_plot(cells: pd.DataFrame, sizes: pd.DataFrame, metric: str) -> p9.ggplot:
+def build_plot(
+    cells: pd.DataFrame,
+    sizes: pd.DataFrame,
+    metric: str,
+    caption: str,
+) -> p9.ggplot:
     cells = cells.merge(sizes[["transcriber", "panel"]], on="transcriber", how="left")
     cells["panel"] = pd.Categorical(cells["panel"], categories=list(sizes["panel"]))
     cells["vocabulary"] = pd.Categorical(cells["vocabulary"], categories=VOCAB_ORDER)
@@ -251,12 +301,8 @@ def build_plot(cells: pd.DataFrame, sizes: pd.DataFrame, metric: str) -> p9.ggpl
             x="",
             y=f"test {metric_name} (%)",
             title=f"Matched-pair LOTO: test {metric_name} by held-out transcriber T",
-            subtitle="Panels ordered by the size of T's test half (usable <= 30 s audio)",
-            caption=(
-                "Within a panel all bars share one test set. Compare within a panel, "
-                "not across: training sizes differ (49-86 h)\nand the 38f6f23e, a5d2e6b9, "
-                "71f4256c test sets are short-segment biased (.claude/long_segments.md)."
-            ),
+            subtitle="Panels ordered by the size of T's test set (usable <= 30 s audio)",
+            caption=caption,
         )
         + p9.theme_minimal(base_size=10)
         + p9.theme(
@@ -291,7 +337,7 @@ def main() -> None:
         table.to_csv(args.csv, index=False)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    build_plot(cells, sizes, args.metric).save(args.output, dpi=200, verbose=False)
+    build_plot(cells, sizes, args.metric, args.caption).save(args.output, dpi=200, verbose=False)
     print(f"wrote {args.output}", file=sys.stderr)
 
 
