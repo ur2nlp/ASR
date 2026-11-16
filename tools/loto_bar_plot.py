@@ -11,11 +11,13 @@ Runs without `split.test_remainder` (the naive LOTO folds) are skipped: they use
 test set, so their WER is not comparable with the matched pairs. A cell with no test score
 yet is drawn as a labelled placeholder instead of being silently dropped.
 
-Each panel is labelled with the size of T's test set (half of T in v1, a fixed ~5 h in v2),
-and panels are ordered by it, largest first. The segment count is what the runs actually
-evaluated (test runtime x samples per second from the trainer state). Hours come from `--sizes`, a CSV of `transcriber,test_hours`;
-use *usable* (<= 30 s) hours there, not the `hours` in the split's `split.yaml`, which are
-counted before the length filter and overstate the short-segment-biased folds by up to ~3x.
+Each panel is labelled with the size of T's test set (half of T in v1, a fixed ~5 h in v2)
+and T's share of the with-T training data; panels are ordered by that share, largest first
+(by test size when the sizes CSV has no `train_share` column). The segment count is what
+the runs actually evaluated (test runtime x samples per second from the trainer state). Hours
+and shares come from `--sizes`, a CSV of `transcriber,test_hours[,train_share]`; use *usable*
+(<= 30 s) hours for both, not the `hours` in the split's `split.yaml`, which are counted before
+the length filter and overstate the short-segment-biased folds by up to ~3x.
 
 `--corpus` picks the run pattern, sizes CSV, output path and caption of one grid together
 (v1: `loto-*` runs on the original corpus; v2: `loto2-*` runs on the forced-alignment corpus
@@ -88,7 +90,10 @@ def parse_args() -> argparse.Namespace:
         "--sizes",
         type=Path,
         default=None,
-        help="CSV of transcriber,test_hours (usable hours of T's test set); optional",
+        help=(
+            "CSV of transcriber,test_hours[,train_share]: usable hours of T's test set and T's "
+            "share of the with-T training hours (orders the panels); optional"
+        ),
     )
     args = parser.parse_args()
 
@@ -202,20 +207,32 @@ def complete_grid(runs: pd.DataFrame, metric: str) -> pd.DataFrame:
     return merged
 
 
-def load_test_hours(sizes_path: Path) -> dict[str, float]:
-    """Read `transcriber,test_hours` rows; an absent file gives no hours."""
+def load_sizes(sizes_path: Path) -> dict[str, dict[str, float]]:
+    """Read per-transcriber sizes: `test_hours` and, when the column exists, `train_share`.
+
+    Returns:
+        `{transcriber: {"test_hours": ..., "train_share": ...}}`; an absent file gives `{}`,
+        and an absent `train_share` column gives no `train_share` keys.
+    """
     if not sizes_path.exists():
         print(f"no {sizes_path}; panels show segment counts only", file=sys.stderr)
         return {}
     sizes = pd.read_csv(sizes_path, dtype={"transcriber": str})
-    return dict(zip(sizes["transcriber"], sizes["test_hours"]))
+    columns = ["test_hours"]
+    if "train_share" in sizes.columns:
+        columns.append("train_share")
+    return sizes.set_index("transcriber")[columns].to_dict(orient="index")
 
 
-def test_set_sizes(cells: pd.DataFrame, test_hours: dict[str, float]) -> pd.DataFrame:
-    """One row per transcriber: segments evaluated, usable hours, and the panel label.
+def test_set_sizes(cells: pd.DataFrame, known_sizes: dict[str, dict[str, float]]) -> pd.DataFrame:
+    """One row per transcriber: test size, T's training share, and the panel label.
 
     Every run of a transcriber shares one test set, so their segment counts must agree;
     a disagreement means the runs did not evaluate the same utterances, and is reported.
+
+    Panels are ordered by T's share of the with-T training data, largest first, when the
+    sizes CSV gives it -- the variable each panel's with/without contrast depends on --
+    and otherwise by test size.
     """
     rows = []
     for transcriber, group in cells.groupby("transcriber"):
@@ -226,7 +243,9 @@ def test_set_sizes(cells: pd.DataFrame, test_hours: dict[str, float]) -> pd.Data
                 file=sys.stderr,
             )
         segments = max(counts) if counts else None
-        hours = test_hours.get(transcriber)
+        transcriber_sizes = known_sizes.get(transcriber, {})
+        hours = transcriber_sizes.get("test_hours")
+        share = transcriber_sizes.get("train_share")
 
         size_parts = []
         if hours is not None:
@@ -234,18 +253,22 @@ def test_set_sizes(cells: pd.DataFrame, test_hours: dict[str, float]) -> pd.Data
         if segments is not None:
             size_parts.append(f"{segments:,} segs")
         size_text = ", ".join(size_parts) if size_parts else "size unknown"
+        panel = f"{transcriber}\nT test set: {size_text}"
+        if share is not None:
+            panel += f"\nT share of with-T training: {100 * share:.0f}%"
         rows.append(
             {
                 "transcriber": transcriber,
+                "train_share": share,
                 "test_hours": hours,
                 "test_segments": segments,
-                "panel": f"{transcriber}\nT test set: {size_text}",
+                "panel": panel,
             }
         )
     sizes = pd.DataFrame(rows)
-    # order panels by test size, largest first: hours when known, else segments
+    # order panels largest first: by T's training share when known, then by test size
     sizes = sizes.sort_values(
-        ["test_hours", "test_segments"],
+        ["train_share", "test_hours", "test_segments"],
         ascending=False,
         na_position="last",
     )
@@ -270,6 +293,11 @@ def build_plot(
     # values in primary ink, placeholders in muted ink
     cells["label_color"] = cells[metric].isna().map({False: "#0b0b0b", True: "#898781"})
     cells["label_size"] = cells[metric].isna().map({False: 8.0, True: 6.5})
+
+    if sizes["train_share"].notna().any():
+        subtitle = "Panels ordered by T's share of the with-T training data (usable <= 30 s audio)"
+    else:
+        subtitle = "Panels ordered by the size of T's test set (usable <= 30 s audio)"
 
     dodge = p9.position_dodge(width=0.8)
     metric_name = metric.removeprefix("test_").upper()
@@ -301,7 +329,7 @@ def build_plot(
             x="",
             y=f"test {metric_name} (%)",
             title=f"Matched-pair LOTO: test {metric_name} by held-out transcriber T",
-            subtitle="Panels ordered by the size of T's test set (usable <= 30 s audio)",
+            subtitle=subtitle,
             caption=caption,
         )
         + p9.theme_minimal(base_size=10)
@@ -326,8 +354,10 @@ def main() -> None:
     if runs.empty:
         sys.exit("no matched-pair runs found")
     cells = complete_grid(runs, args.metric)
-    sizes = test_set_sizes(cells, load_test_hours(args.sizes))
-    print(sizes[["transcriber", "test_hours", "test_segments"]].to_string(index=False))
+    sizes = test_set_sizes(cells, load_sizes(args.sizes))
+    print(
+        sizes[["transcriber", "train_share", "test_hours", "test_segments"]].to_string(index=False)
+    )
 
     table = cells[["transcriber", "vocabulary", "condition", "experiment_id", args.metric]]
     table = table.sort_values(["transcriber", "vocabulary", "condition"])
