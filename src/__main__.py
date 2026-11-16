@@ -632,6 +632,10 @@ def main(args: DictConfig) -> None:
     # `test_predictions.jsonl` beside it holds one record per utterance.
     if "test" in dataset and eval_split != "test" and args.training.get("evaluate_test", False):
         test_output = trainer.predict(dataset["test"], metric_key_prefix="test")
+        # record the test metrics in `log_history`, so the `trainer_state.json` saved below
+        # carries them: unlike `evaluate`, `predict` does not call `self.log` itself, and the
+        # fetcher copies only the state, not `test_results.json`
+        trainer.log(test_output.metrics)
         trainer.log_metrics("test", test_output.metrics)
         trainer.save_metrics("test", test_output.metrics)
         _write_test_predictions(
