@@ -77,7 +77,8 @@ from tools.transcriber_terms import log_odds_scores, split_log_odds
 Form = tuple[str, ...]
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line options; `parse_args([])` gives the defaults."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "--lines",
@@ -118,7 +119,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--delete-spread", type=float, default=0.5)
     parser.add_argument("--rate-floor", type=float, default=0.5)
     parser.add_argument("--guard-edit-ratio", type=float, default=0.2)
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 # --- corpus ---------------------------------------------------------------------------
@@ -454,14 +455,21 @@ def deletion_evidence(corpus: Corpus, forms: set[Form], args: argparse.Namespace
 # --- main -----------------------------------------------------------------------------
 
 
-def main() -> None:
-    args = parse_args()
-    corpus = Corpus(read_lines(args.lines))
-    print(
-        f"{len(corpus.lines):,} lines, {sum(corpus.group_tokens.values()):,} words, "
-        f"{len(corpus.groups)} groups",
-        file=sys.stderr,
-    )
+def generate_rules(
+    corpus: Corpus,
+    args: argparse.Namespace,
+    verbose: bool = True,
+) -> tuple[list[dict], list[dict]]:
+    """Run steps 1-7 on a corpus.
+
+    Args:
+        corpus: The transcripts.
+        args: Options as from `parse_args`; only the step parameters are used.
+        verbose: Print candidate counts to stderr.
+
+    Returns:
+        `(rules, report)`: the validated rule list and one report row per candidate.
+    """
     seeds = seed_scores(corpus, args.min_sessions, args.prior_strength)
     seed_words = {word for word, z_score in seeds.items() if z_score >= args.seed_z}
 
@@ -472,7 +480,11 @@ def main() -> None:
             corpus, seeds, args.seed_z, args.min_form_count, args.max_edit_ratio
         )
     ]
-    print(f"{len(seed_words):,} seed words, {len(candidates):,} candidate pairs", file=sys.stderr)
+    if verbose:
+        print(
+            f"{len(seed_words):,} seed words, {len(candidates):,} candidate pairs",
+            file=sys.stderr,
+        )
 
     # steps 3 and 4
     report: list[dict] = []
@@ -507,6 +519,8 @@ def main() -> None:
             continue
         share, sessions = transcriber_share(corpus, form_a, form_b, args.session_min_uses)
         row["transcriber_share"] = None if share is None else round(share, 3)
+        # no session uses the pair enough to measure it: passes only a disabled filter
+        share = 0.0 if share is None else share
         if sessions < args.min_sessions_used or share < args.min_transcriber_share:
             row["status"] = "varies by session, not transcriber"
             continue
@@ -627,6 +641,18 @@ def main() -> None:
             continue
         final_rules.append(rule)
     VariantRules(final_rules)
+    return final_rules, report
+
+
+def main() -> None:
+    args = parse_args()
+    corpus = Corpus(read_lines(args.lines))
+    print(
+        f"{len(corpus.lines):,} lines, {sum(corpus.group_tokens.values()):,} words, "
+        f"{len(corpus.groups)} groups",
+        file=sys.stderr,
+    )
+    final_rules, report = generate_rules(corpus, args)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     params = {
