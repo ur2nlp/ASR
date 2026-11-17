@@ -179,6 +179,12 @@ is transcription convention.
   12-17% of the with-T gap. The gain on T's distinctive words is mostly not spelling. It
   comes from particles a5761223 writes as separate words, and from words that
   38f6f23e and c114189d transcribe and the without-T model leaves out.
+- **Robustness:** `python -m tools.variant_sensitivity` → `outputs/variant_sensitivity/`
+  (`sweep.csv`, `attribution.csv`, `split_half.csv`, `heldout.csv`). It runs in about 35 s.
+  - Rule sets from 28 to 955 rules all close 8-17% of the three large gaps.
+  - 10 rules carry half of the total effect, 37 carry 80%. Rules found in about 40% of
+    split halves on average, but 78% when weighted by effect.
+  - Mining without T's test sessions changes nothing (closed 13-14% vs. 12-14%).
 - **Status:** the generated rules are unreviewed. Roughly 4 of the 21 deletions look wrong
   (`koud`, `cuz`, `njr`, the `inte` family). Some spelling pairs need a Zulu speaker's
   check: they may be two different words, not two spellings of one.
