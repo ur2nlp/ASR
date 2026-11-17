@@ -25,7 +25,7 @@ general) is in [README.md](README.md).
 | 4 | [Matched-pair LOTO](#4-matched-pair-loto-with-vs-without-t) | `tools/loto_bar_plot.py` | `loto-<T>-w/wo`, `loto2-<T>-w/wo` | `plots/loto*_test_wer.png` |
 | 5 | [Transcriber conventions](#5-transcriber-conventions) | `tools/transcriber_terms.py` | -- | Transcriber Fingerprints |
 | 6 | [What training on T fixes](#6-what-training-on-t-fixes) | `tools/loto_error_analysis.py` | `loto2-*` | Fingerprints in the Errors |
-| 7 | [Variant normalization](#7-variant-normalization) | `tools/find_variants.py` | `loto2-*` (rescored) | -- |
+| 7 | [Variant normalization](#7-variant-normalization) | `tools/find_variants.py` | `loto2-*` (rescored) | Normalizing the Conventions |
 
 ---
 
@@ -156,38 +156,28 @@ conventions from §5.
 
 ## 7. Variant normalization
 
-Mine spelling, spacing and deletion rules from the transcripts, with no hand-written
-patterns, and apply them when scoring. The aim is to measure how much of the with-T gain
-is transcription convention.
+How much of the with-T gain is transcription convention (spelling, spacing, fillers)?
+Rules are mined from the transcripts with no hand-written patterns and applied at scoring
+time. Then we test whether errors in the rules could change the answer.
 
-- **Export:** `tools/transcriber_terms.py --export-lines <out.jsonl> --text label` writes
-  one `{group, session, words}` record per line. It is run on the cluster, and the local
-  copy is `data/zulu/derived/label_lines.jsonl` (untracked).
-- **Generator:** `python -m tools.find_variants` → `configs/normalization/zulu_variants.json`
-  (tracked: one rule per entry, with its evidence) and `outputs/variant_candidates.csv`
-  (every candidate and why it was kept or dropped). The method is in the tool's docstring.
-  In short:
-  - candidate pairs are seeded by the log-odds z from §5;
-  - a pair is kept if the choice follows the transcriber, consistently across their
-    sessions, and the two forms share contexts;
-  - each family gets one norm, chosen by transcriber vote;
-  - filler-like words that some transcribers never write become deletions.
-- **Applier:** `src/variant_rules.py`, a framework-general module on `main`. It applies the
-  rules in one pass and refuses rule sets whose result could depend on order.
-- **Rescoring:** `python -m tools.loto_error_analysis --rules configs/normalization/zulu_variants.json`.
-- **Finding:** the 158 rules lower WER by 2.5-4 points in both arms but close only about
-  12-17% of the with-T gap. The gain on T's distinctive words is mostly not spelling. It
-  comes from particles a5761223 writes as separate words, and from words that
-  38f6f23e and c114189d transcribe and the without-T model leaves out.
-- **Robustness:** `python -m tools.variant_sensitivity` → `outputs/variant_sensitivity/`
-  (`sweep.csv`, `attribution.csv`, `split_half.csv`, `heldout.csv`). It runs in about 35 s.
-  - Rule sets from 28 to 955 rules all close 8-17% of the three large gaps.
-  - 10 rules carry half of the total effect, 37 carry 80%. Rules found in about 40% of
-    split halves on average, but 78% when weighted by effect.
-  - Mining without T's test sessions changes nothing (closed 13-14% vs. 12-14%).
-- **Status:** the generated rules are unreviewed. Roughly 4 of the 21 deletions look wrong
-  (`koud`, `cuz`, `njr`, the `inte` family). Some spelling pairs need a Zulu speaker's
-  check: they may be two different words, not two spellings of one.
+- **Pipeline:**
+  1. `tools/transcriber_terms.py --export-lines` writes one record per transcript line
+     (run on the cluster; local copy `data/zulu/derived/label_lines.jsonl`, untracked).
+  2. `python -m tools.find_variants` writes `configs/normalization/zulu_variants.json`,
+     158 rules, each with its evidence.
+  3. `src/variant_rules.py` applies them in one pass and rejects order-dependent rule sets.
+  4. `python -m tools.loto_error_analysis --rules <json>` rescores.
+- **Robustness:** `python -m tools.variant_sensitivity` → `outputs/variant_sensitivity/`.
+- **Finding:** normalization lowers WER by 2.5-4 points in both arms but closes only
+  **12-17% of the with-T gap**. Every rule set from 28 to 955 rules closes between 4% and
+  19%. Mining the rules without the test sessions changes nothing. What remains is mostly
+  a5761223's habit of writing particles as separate words, and real words that 38f6f23e
+  and c114189d transcribe but other transcribers leave out. This revises §6's "large part
+  is convention".
+- **Open:** the rules are unreviewed. 37 rules carry 80% of the effect, and a Zulu
+  speaker should check those, starting with `uyabo → yabo`.
+- **Report:** [Normalizing the Conventions](https://claude.ai/artifact/WbPR5Yq8riAjorS4Kc6vpD)
+  (private until shared). Details: `.claude/variant_normalization.md` (local).
 
 ---
 
