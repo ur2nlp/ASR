@@ -25,6 +25,7 @@ general) is in [README.md](README.md).
 | 4 | [Matched-pair LOTO](#4-matched-pair-loto-with-vs-without-t) | `tools/loto_bar_plot.py` | `loto-<T>-w/wo`, `loto2-<T>-w/wo` | `plots/loto*_test_wer.png` |
 | 5 | [Transcriber conventions](#5-transcriber-conventions) | `tools/transcriber_terms.py` | -- | Transcriber Fingerprints |
 | 6 | [What training on T fixes](#6-what-training-on-t-fixes) | `tools/loto_error_analysis.py` | `loto2-*` | Fingerprints in the Errors |
+| 7 | [Variant normalization](#7-variant-normalization) | `tools/find_variants.py` | `loto2-*` (rescored) | -- |
 
 ---
 
@@ -152,6 +153,35 @@ conventions from §5.
   slightly worse. The without-T model mostly writes the majority spelling, or
   leaves out the fillers and separate particles T writes down. A large part of
   the with-T gain is transcription convention, not recognition.
+
+## 7. Variant normalization
+
+Mine spelling, spacing and deletion rules from the transcripts, with no hand-written
+patterns, and apply them when scoring. The aim is to measure how much of the with-T gain
+is transcription convention.
+
+- **Export:** `tools/transcriber_terms.py --export-lines <out.jsonl> --text label` writes
+  one `{group, session, words}` record per line. It is run on the cluster, and the local
+  copy is `data/zulu/derived/label_lines.jsonl` (untracked).
+- **Generator:** `python -m tools.find_variants` → `configs/normalization/zulu_variants.json`
+  (tracked: one rule per entry, with its evidence) and `outputs/variant_candidates.csv`
+  (every candidate and why it was kept or dropped). The method is in the tool's docstring.
+  In short:
+  - candidate pairs are seeded by the log-odds z from §5;
+  - a pair is kept if the choice follows the transcriber, consistently across their
+    sessions, and the two forms share contexts;
+  - each family gets one norm, chosen by transcriber vote;
+  - filler-like words that some transcribers never write become deletions.
+- **Applier:** `src/variant_rules.py`, a framework-general module on `main`. It applies the
+  rules in one pass and refuses rule sets whose result could depend on order.
+- **Rescoring:** `python -m tools.loto_error_analysis --rules configs/normalization/zulu_variants.json`.
+- **Finding:** the 158 rules lower WER by 2.5-4 points in both arms but close only about
+  12-17% of the with-T gap. The gain on T's distinctive words is mostly not spelling. It
+  comes from particles a5761223 writes as separate words, and from words that
+  38f6f23e and c114189d transcribe and the without-T model leaves out.
+- **Status:** the generated rules are unreviewed. Roughly 4 of the 21 deletions look wrong
+  (`koud`, `cuz`, `njr`, the `inte` family). Some spelling pairs need a Zulu speaker's
+  check: they may be two different words, not two spellings of one.
 
 ---
 
