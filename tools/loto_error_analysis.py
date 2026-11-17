@@ -37,6 +37,9 @@ included, so T's test set helped define "T-favored"; T's test half is ~5 h of 9-
 
 Results go to stdout and to CSVs in `--output-dir`. Standard library only.
 
+With `--rules`, references and hypotheses are first rewritten by a variant-rule file
+(`tools/find_variants.py`), so the same tables can be read after normalization.
+
 Usage:
     python tools/loto_error_analysis.py
     python tools/loto_error_analysis.py --suffix=-nofocus --output-dir outputs/loto_errors_nofocus
@@ -51,6 +54,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from src.variant_rules import VariantRules
 from tools.transcriber_terms import word_ngrams
 
 # hand-made from the label-level filler spellings in .claude/zulu_loto.md
@@ -120,6 +124,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--top-words", type=int, default=15)
     parser.add_argument("--bootstrap", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument(
+        "--rules",
+        type=Path,
+        default=None,
+        help="variant-rule JSON (src/variant_rules.py) applied to references and hypotheses",
+    )
     return parser.parse_args()
 
 
@@ -310,8 +320,11 @@ def analyze_pair(
     if set(examples) != set(runs["wo"]):
         sys.exit(f"{transcriber}: with-T and without-T runs decoded different utterances")
 
+    rules = VariantRules.from_json(args.rules) if args.rules else None
     for example in examples:
         reference = runs["w"][example]["reference"].split()
+        if rules is not None:
+            reference = rules.apply(reference)
         # skip empty references, as the WER metric does (src/metrics.py)
         if not reference:
             continue
@@ -322,6 +335,8 @@ def analyze_pair(
         for arm in ARMS:
             record = runs[arm][example]
             hypothesis = record["hypothesis"].split()
+            if rules is not None:
+                hypothesis = rules.apply(hypothesis)
             ops = align_words(reference, hypothesis)
             tables["size"][("reported_edits", arm)] += (
                 record["substitutions"] + record["deletions"] + record["insertions"]
@@ -414,8 +429,8 @@ def report_pair(
     class_edits = total(per_session, "class_edits", all_sessions)
     class_regions = total(per_session, "class_regions", all_sessions)
 
-    # check the alignment against the edit counts the run itself reported
-    for arm in ARMS:
+    # check the alignment against the edit counts the run itself reported (unnormalized only)
+    for arm in ARMS if args.rules is None else []:
         aligned = sum(class_edits[(name, arm)] for name in CLASSES)
         reported = size[("reported_edits", arm)]
         if aligned != reported:
@@ -547,8 +562,8 @@ def report_pair(
 
     rows["words"].extend(word_rows)
     print(
-        f"\n  words with the most net fixes      tokens  errors wo -> w   T's z  "
-        f"usual without-T output"
+        "\n  words with the most net fixes      tokens  errors wo -> w   T's z  "
+        "usual without-T output"
     )
     for row in word_rows[: args.top_words]:
         z_text = "rare" if row["log_odds_z"] is None else f"{row['log_odds_z']:+.1f}"
@@ -572,7 +587,7 @@ def report_pair(
     ngram_tokens = total(per_session, "ngram_tokens", all_sessions)
     ngram_errors = total(per_session, "ngram_errors", all_sessions)
     if ngram_groups:
-        print(f"\n  T's top 4-gram groups (top word)   T's z  tokens   err wo    err w")
+        print("\n  T's top 4-gram groups (top word)   T's z  tokens   err wo    err w")
     for group in ngram_groups:
         ngram = group["ngram"]
         tokens = ngram_tokens[(ngram, "w")]
