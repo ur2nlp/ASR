@@ -68,6 +68,7 @@ Usage:
 
 import argparse
 import csv
+import json
 import math
 import os
 import re
@@ -627,6 +628,43 @@ def run_segmentation(args: argparse.Namespace) -> None:
     )
 
 
+def export_lines(raw_dir: str, metadata_path: str, text: str, output_path: str) -> int:
+    """Write every transcript line's words as JSONL: `{"group", "session", "words"}`.
+
+    `group` is the transcriber. This is the corpus-neutral input of `tools/find_variants.py`.
+
+    Returns:
+        The number of lines written.
+    """
+    with open(metadata_path, encoding="utf-8", newline="") as metadata_file:
+        rows = list(csv.DictReader(metadata_file))
+    written = 0
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as output_file:
+        for row in rows:
+            if row["language"] == "english":
+                continue
+            path = os.path.join(raw_dir, f"{row['recording']}.txt")
+            if not os.path.isfile(path):
+                continue
+            with open(path, encoding="utf-8") as transcript_file:
+                for line in transcript_file:
+                    stripped = line.strip()
+                    if not stripped or TIMESTAMP_LINE.match(stripped):
+                        continue
+                    words = line_words(stripped, text)
+                    if not words:
+                        continue
+                    record = {
+                        "group": row["transcriber"],
+                        "session": row["session"],
+                        "words": words,
+                    }
+                    output_file.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    written += 1
+    return written
+
+
 def is_annotation(term: str) -> bool:
     return term[:1] in ANNOTATION_START
 
@@ -693,6 +731,12 @@ def parse_args() -> argparse.Namespace:
         help="segmentation mode: families a detached piece needs to be reported",
     )
     parser.add_argument(
+        "--export-lines",
+        default=None,
+        metavar="PATH",
+        help="write each line's words as JSONL (group, session, words) and exit",
+    )
+    parser.add_argument(
         "--text",
         choices=["raw", "label"],
         default="raw",
@@ -703,6 +747,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    if args.export_lines:
+        written = export_lines(args.raw_dir, args.metadata, args.text, args.export_lines)
+        print(f"wrote {written} lines to {args.export_lines}", file=sys.stderr)
+        return
     if args.segmentation:
         run_segmentation(args)
         return
