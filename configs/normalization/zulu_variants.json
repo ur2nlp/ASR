@@ -1,0 +1,2518 @@
+{
+ "generated_by": "tools/find_variants.py",
+ "params": {
+  "lines": "data/zulu/derived/label_lines.jsonl",
+  "output": "configs/normalization/zulu_variants.json",
+  "report": "outputs/variant_candidates.csv",
+  "min_sessions": 3,
+  "prior_strength": 10000.0,
+  "seed_z": 3.0,
+  "min_form_count": 5,
+  "max_edit_ratio": 0.34,
+  "family_prior": 10.0,
+  "family_z": 3.0,
+  "min_family": 20,
+  "min_users": 2,
+  "min_user_uses": 5,
+  "session_min_uses": 3,
+  "min_sessions_used": 5,
+  "min_transcriber_share": 0.3,
+  "window": 1,
+  "min_context_count": 50,
+  "ppmi_alpha": 0.75,
+  "min_context": 0.2,
+  "delete_min_tokens": 20000,
+  "delete_ratio": 20.0,
+  "delete_spread": 0.5,
+  "rate_floor": 0.5,
+  "guard_edit_ratio": 0.2
+ },
+ "rules": [
+  {
+   "source": "kuthi",
+   "target": "ukuthi",
+   "kind": "spelling",
+   "family": [
+    "kuthi",
+    "ukuthi"
+   ],
+   "family_z": 40.92,
+   "transcriber_share": 0.493,
+   "context": 0.482,
+   "norm_votes": 9,
+   "count_source": 1343,
+   "count_target": 21105
+  },
+  {
+   "source": "uyabo",
+   "target": "yabo",
+   "kind": "spelling",
+   "family": [
+    "uyabo",
+    "yabo"
+   ],
+   "family_z": 39.52,
+   "transcriber_share": 0.654,
+   "context": 0.301,
+   "norm_votes": 6,
+   "count_source": 2833,
+   "count_target": 4075
+  },
+  {
+   "source": "hlampe",
+   "target": "mhlampe",
+   "kind": "spelling",
+   "family": [
+    "hlampe",
+    "mhlambe",
+    "mhlampe"
+   ],
+   "family_z": 36.37,
+   "transcriber_share": 0.745,
+   "context": 0.377,
+   "norm_votes": 5,
+   "count_source": 2120,
+   "count_target": 3564
+  },
+  {
+   "source": "mhlambe",
+   "target": "mhlampe",
+   "kind": "spelling",
+   "family": [
+    "hlampe",
+    "mhlambe",
+    "mhlampe"
+   ],
+   "family_z": 11.92,
+   "transcriber_share": 0.352,
+   "context": 0.283,
+   "norm_votes": 5,
+   "count_source": 479,
+   "count_target": 3564
+  },
+  {
+   "source": "koda",
+   "target": "kodwa",
+   "kind": "spelling",
+   "family": [
+    "koda",
+    "kodwa"
+   ],
+   "family_z": 29.5,
+   "transcriber_share": 0.373,
+   "context": 0.297,
+   "norm_votes": 9,
+   "count_source": 546,
+   "count_target": 6309
+  },
+  {
+   "source": "ay",
+   "target": "ayi",
+   "kind": "spelling",
+   "family": [
+    "ay",
+    "ayi",
+    "ayy",
+    "hayi"
+   ],
+   "family_z": 20.94,
+   "transcriber_share": 0.427,
+   "context": 0.422,
+   "norm_votes": 6,
+   "count_source": 379,
+   "count_target": 5459
+  },
+  {
+   "source": "ayy",
+   "target": "ayi",
+   "kind": "spelling",
+   "family": [
+    "ay",
+    "ayi",
+    "ayy",
+    "hayi"
+   ],
+   "family_z": 28.73,
+   "transcriber_share": 0.885,
+   "context": 0.323,
+   "norm_votes": 6,
+   "count_source": 370,
+   "count_target": 5459
+  },
+  {
+   "source": "hayi",
+   "target": "ayi",
+   "kind": "spelling",
+   "family": [
+    "ay",
+    "ayi",
+    "ayy",
+    "hayi"
+   ],
+   "family_z": 27.65,
+   "transcriber_share": 0.952,
+   "context": 0.356,
+   "norm_votes": 6,
+   "count_source": 653,
+   "count_target": 5459
+  },
+  {
+   "source": "yah",
+   "target": "ya",
+   "kind": "spelling",
+   "family": [
+    "ya",
+    "yah",
+    "yeah"
+   ],
+   "family_z": 22.29,
+   "transcriber_share": 0.877,
+   "context": 0.36,
+   "norm_votes": 4,
+   "count_source": 869,
+   "count_target": 3174
+  },
+  {
+   "source": "iskhathi",
+   "target": "isikhathi",
+   "kind": "spelling",
+   "family": [
+    "isikhathi",
+    "iskhathi"
+   ],
+   "family_z": 19.52,
+   "transcriber_share": 0.748,
+   "context": 0.527,
+   "norm_votes": 5,
+   "count_source": 414,
+   "count_target": 1220
+  },
+  {
+   "source": "ayingeke",
+   "target": "ayi ngeke",
+   "kind": "spacing",
+   "family": [
+    "ayi ngeke",
+    "ayingeke"
+   ],
+   "family_z": 13.9,
+   "transcriber_share": 0.672,
+   "context": 0.233,
+   "norm_votes": 3,
+   "count_source": 235,
+   "count_target": 291
+  },
+  {
+   "source": "ngyakuzwa",
+   "target": "ngiyakuzwa",
+   "kind": "spelling",
+   "family": [
+    "ngiyakuzwa",
+    "ngyakuzwa"
+   ],
+   "family_z": 12.45,
+   "transcriber_share": 0.503,
+   "context": 0.316,
+   "norm_votes": 6,
+   "count_source": 167,
+   "count_target": 507
+  },
+  {
+   "source": "zok'xhumana",
+   "target": "zokuxhumana",
+   "kind": "spelling",
+   "family": [
+    "zok'xhumana",
+    "zokuxhumana"
+   ],
+   "family_z": 11.77,
+   "transcriber_share": 0.39,
+   "context": 0.44,
+   "norm_votes": 5,
+   "count_source": 202,
+   "count_target": 731
+  },
+  {
+   "source": "ooh",
+   "target": "oh",
+   "kind": "spelling",
+   "family": [
+    "oh",
+    "ohh",
+    "ooh"
+   ],
+   "family_z": 11.47,
+   "transcriber_share": 0.902,
+   "context": 0.206,
+   "norm_votes": 6,
+   "count_source": 117,
+   "count_target": 1275
+  },
+  {
+   "source": "mfwethu",
+   "target": "mfethu",
+   "kind": "spelling",
+   "family": [
+    "mfethu",
+    "mfwethu"
+   ],
+   "family_z": 11.03,
+   "transcriber_share": 0.362,
+   "context": 0.245,
+   "norm_votes": 6,
+   "count_source": 845,
+   "count_target": 1796
+  },
+  {
+   "source": "ulimu",
+   "target": "ulimi",
+   "kind": "spelling",
+   "family": [
+    "ulimi",
+    "ulimu"
+   ],
+   "family_z": 10.86,
+   "transcriber_share": 0.733,
+   "context": 0.285,
+   "norm_votes": 5,
+   "count_source": 73,
+   "count_target": 318
+  },
+  {
+   "source": "k'thiwa",
+   "target": "kuthiwa",
+   "kind": "spelling",
+   "family": [
+    "k'thiwa",
+    "kthiwa",
+    "kuthiwa"
+   ],
+   "family_z": 5.2,
+   "transcriber_share": 0.398,
+   "context": 0.298,
+   "norm_votes": 8,
+   "count_source": 72,
+   "count_target": 1081
+  },
+  {
+   "source": "kthiwa",
+   "target": "kuthiwa",
+   "kind": "spelling",
+   "family": [
+    "k'thiwa",
+    "kthiwa",
+    "kuthiwa"
+   ],
+   "family_z": 10.2,
+   "transcriber_share": 0.333,
+   "context": 0.252,
+   "norm_votes": 8,
+   "count_source": 65,
+   "count_target": 1081
+  },
+  {
+   "source": "sikhathi",
+   "target": "skhathi",
+   "kind": "spelling",
+   "family": [
+    "sikhathi",
+    "skhathi"
+   ],
+   "family_z": 10.17,
+   "transcriber_share": 0.889,
+   "context": 0.508,
+   "norm_votes": 4,
+   "count_source": 300,
+   "count_target": 166
+  },
+  {
+   "source": "eyiningi",
+   "target": "eziningi",
+   "kind": "spelling",
+   "family": [
+    "eningi",
+    "ey'ningi",
+    "eyiningi",
+    "eyningi",
+    "eziningi"
+   ],
+   "family_z": 9.81,
+   "transcriber_share": 0.505,
+   "context": 0.33,
+   "norm_votes": 4,
+   "count_source": 135,
+   "count_target": 262
+  },
+  {
+   "source": "hawu",
+   "target": "awu",
+   "kind": "spelling",
+   "family": [
+    "awu",
+    "hawu"
+   ],
+   "family_z": 9.66,
+   "transcriber_share": 0.351,
+   "context": 0.251,
+   "norm_votes": 5,
+   "count_source": 723,
+   "count_target": 990
+  },
+  {
+   "source": "eskoleni",
+   "target": "esikoleni",
+   "kind": "spelling",
+   "family": [
+    "esikoleni",
+    "eskoleni"
+   ],
+   "family_z": 9.38,
+   "transcriber_share": 0.74,
+   "context": 0.252,
+   "norm_votes": 4,
+   "count_source": 150,
+   "count_target": 373
+  },
+  {
+   "source": "ikakhulukazi",
+   "target": "kakhulukazi",
+   "kind": "spelling",
+   "family": [
+    "ikakhulukazi",
+    "kakhulukazi"
+   ],
+   "family_z": 9.16,
+   "transcriber_share": 0.5,
+   "context": 0.212,
+   "norm_votes": 5,
+   "count_source": 203,
+   "count_target": 169
+  },
+  {
+   "source": "okuthiwa",
+   "target": "ekuthiwa",
+   "kind": "spelling",
+   "family": [
+    "ekuthiwa",
+    "okuthiwa"
+   ],
+   "family_z": 9.02,
+   "transcriber_share": 0.658,
+   "context": 0.228,
+   "norm_votes": 5,
+   "count_source": 110,
+   "count_target": 162
+  },
+  {
+   "source": "eyinkundleni",
+   "target": "ezinkundleni",
+   "kind": "spelling",
+   "family": [
+    "enkundleni",
+    "ey'nkundleni",
+    "eyinkundleni",
+    "eynkundleni",
+    "ezinkundleni"
+   ],
+   "family_z": 7.86,
+   "transcriber_share": 0.557,
+   "context": 0.353,
+   "norm_votes": 2,
+   "count_source": 73,
+   "count_target": 215
+  },
+  {
+   "source": "eyindaweni",
+   "target": "ezindaweni",
+   "kind": "spelling",
+   "family": [
+    "eyindaweni",
+    "eyndaweni",
+    "ezindaweni"
+   ],
+   "family_z": 8.68,
+   "transcriber_share": 0.708,
+   "context": 0.347,
+   "norm_votes": 3,
+   "count_source": 79,
+   "count_target": 146
+  },
+  {
+   "source": "yiziphi",
+   "target": "iziphi",
+   "kind": "spelling",
+   "family": [
+    "iziphi",
+    "yiziphi"
+   ],
+   "family_z": 8.12,
+   "transcriber_share": 0.576,
+   "context": 0.437,
+   "norm_votes": 5,
+   "count_source": 74,
+   "count_target": 203
+  },
+  {
+   "source": "loyo",
+   "target": "lowo",
+   "kind": "spelling",
+   "family": [
+    "lowo",
+    "loyo"
+   ],
+   "family_z": 8.02,
+   "transcriber_share": 0.409,
+   "context": 0.399,
+   "norm_votes": 4,
+   "count_source": 239,
+   "count_target": 425
+  },
+  {
+   "source": "ngcabanga",
+   "target": "ngicabanga",
+   "kind": "spelling",
+   "family": [
+    "ngcabanga",
+    "ngicabanga"
+   ],
+   "family_z": 7.95,
+   "transcriber_share": 0.79,
+   "context": 0.243,
+   "norm_votes": 6,
+   "count_source": 17,
+   "count_target": 781
+  },
+  {
+   "source": "i concert",
+   "target": "iconcert",
+   "kind": "spacing",
+   "family": [
+    "i concert",
+    "iconcert"
+   ],
+   "family_z": 7.92,
+   "transcriber_share": 0.998,
+   "context": 0.313,
+   "norm_votes": 1,
+   "count_source": 59,
+   "count_target": 66
+  },
+  {
+   "source": "e south",
+   "target": "esouth",
+   "kind": "spacing",
+   "family": [
+    "e south",
+    "esouth",
+    "isouth",
+    "south"
+   ],
+   "family_z": 7.92,
+   "transcriber_share": 0.749,
+   "context": 0.442,
+   "norm_votes": 3,
+   "count_source": 61,
+   "count_target": 173
+  },
+  {
+   "source": "e right",
+   "target": "eright",
+   "kind": "spacing",
+   "family": [
+    "e right",
+    "eright"
+   ],
+   "family_z": 7.71,
+   "transcriber_share": 0.852,
+   "context": 0.285,
+   "norm_votes": 3,
+   "count_source": 54,
+   "count_target": 74
+  },
+  {
+   "source": "lo muntu",
+   "target": "lomuntu",
+   "kind": "spacing",
+   "family": [
+    "lo muntu",
+    "lomuntu"
+   ],
+   "family_z": 7.44,
+   "transcriber_share": 0.746,
+   "context": 0.24,
+   "norm_votes": 5,
+   "count_source": 81,
+   "count_target": 200
+  },
+  {
+   "source": "ade",
+   "target": "kade",
+   "kind": "spelling",
+   "family": [
+    "ade",
+    "kade"
+   ],
+   "family_z": 7.37,
+   "transcriber_share": 0.421,
+   "context": 0.212,
+   "norm_votes": 7,
+   "count_source": 17,
+   "count_target": 557
+  },
+  {
+   "source": "unumber",
+   "target": "number",
+   "kind": "spelling",
+   "family": [
+    "number",
+    "u number",
+    "unumber"
+   ],
+   "family_z": 4.72,
+   "transcriber_share": 0.573,
+   "context": 0.431,
+   "norm_votes": 5,
+   "count_source": 60,
+   "count_target": 244
+  },
+  {
+   "source": "ngyazi",
+   "target": "ngiyazi",
+   "kind": "spelling",
+   "family": [
+    "ngiyazi",
+    "ngyazi"
+   ],
+   "family_z": 7.14,
+   "transcriber_share": 0.474,
+   "context": 0.205,
+   "norm_votes": 3,
+   "count_source": 78,
+   "count_target": 193
+  },
+  {
+   "source": "yam",
+   "target": "yami",
+   "kind": "spelling",
+   "family": [
+    "yam",
+    "yami"
+   ],
+   "family_z": 7.01,
+   "transcriber_share": 0.974,
+   "context": 0.291,
+   "norm_votes": 8,
+   "count_source": 13,
+   "count_target": 1390
+  },
+  {
+   "source": "its",
+   "target": "it's",
+   "kind": "spelling",
+   "family": [
+    "it's",
+    "its"
+   ],
+   "family_z": 6.82,
+   "transcriber_share": 0.433,
+   "context": 0.412,
+   "norm_votes": 4,
+   "count_source": 76,
+   "count_target": 222
+  },
+  {
+   "source": "i video",
+   "target": "ivideo",
+   "kind": "spacing",
+   "family": [
+    "i video",
+    "ivideo"
+   ],
+   "family_z": 6.8,
+   "transcriber_share": 1.0,
+   "context": 0.201,
+   "norm_votes": 4,
+   "count_source": 40,
+   "count_target": 52
+  },
+  {
+   "source": "emumva",
+   "target": "emuva",
+   "kind": "spelling",
+   "family": [
+    "emumva",
+    "emuva"
+   ],
+   "family_z": 6.76,
+   "transcriber_share": 0.99,
+   "context": 0.252,
+   "norm_votes": 4,
+   "count_source": 75,
+   "count_target": 106
+  },
+  {
+   "source": "lemali",
+   "target": "le mali",
+   "kind": "spacing",
+   "family": [
+    "le mali",
+    "lemali"
+   ],
+   "family_z": 6.59,
+   "transcriber_share": 0.503,
+   "context": 0.309,
+   "norm_votes": 3,
+   "count_source": 89,
+   "count_target": 50
+  },
+  {
+   "source": "wam",
+   "target": "wami",
+   "kind": "spelling",
+   "family": [
+    "wam",
+    "wami"
+   ],
+   "family_z": 6.57,
+   "transcriber_share": 1.0,
+   "context": 0.201,
+   "norm_votes": 8,
+   "count_source": 9,
+   "count_target": 764
+  },
+  {
+   "source": "nan",
+   "target": "nani",
+   "kind": "spelling",
+   "family": [
+    "nan",
+    "nani"
+   ],
+   "family_z": 6.48,
+   "transcriber_share": 0.348,
+   "context": 0.218,
+   "norm_votes": 7,
+   "count_source": 35,
+   "count_target": 717
+  },
+  {
+   "source": "ushitsho",
+   "target": "ushintsho",
+   "kind": "spelling",
+   "family": [
+    "ushintsho",
+    "ushitsho"
+   ],
+   "family_z": 6.37,
+   "transcriber_share": 1.0,
+   "context": 0.337,
+   "norm_votes": 4,
+   "count_source": 34,
+   "count_target": 48
+  },
+  {
+   "source": "eyikanjalo",
+   "target": "ezikanjalo",
+   "kind": "spelling",
+   "family": [
+    "eyikanjalo",
+    "ezikanjalo"
+   ],
+   "family_z": 6.3,
+   "transcriber_share": 0.769,
+   "context": 0.328,
+   "norm_votes": 3,
+   "count_source": 46,
+   "count_target": 112
+  },
+  {
+   "source": "ishloko",
+   "target": "isihloko",
+   "kind": "spelling",
+   "family": [
+    "ishloko",
+    "isihloko",
+    "sihloko"
+   ],
+   "family_z": 6.27,
+   "transcriber_share": 0.601,
+   "context": 0.42,
+   "norm_votes": 5,
+   "count_source": 26,
+   "count_target": 141
+  },
+  {
+   "source": "sihloko",
+   "target": "isihloko",
+   "kind": "spelling",
+   "family": [
+    "ishloko",
+    "isihloko",
+    "sihloko"
+   ],
+   "family_z": 3.43,
+   "transcriber_share": 0.549,
+   "context": 0.28,
+   "norm_votes": 5,
+   "count_source": 30,
+   "count_target": 141
+  },
+  {
+   "source": "ngbona",
+   "target": "ngibona",
+   "kind": "spelling",
+   "family": [
+    "ngbona",
+    "ngibona"
+   ],
+   "family_z": 6.22,
+   "transcriber_share": 0.458,
+   "context": 0.256,
+   "norm_votes": 6,
+   "count_source": 18,
+   "count_target": 319
+  },
+  {
+   "source": "ksasa",
+   "target": "kusasa",
+   "kind": "spelling",
+   "family": [
+    "ksasa",
+    "kusasa"
+   ],
+   "family_z": 6.21,
+   "transcriber_share": 0.576,
+   "context": 0.214,
+   "norm_votes": 4,
+   "count_source": 70,
+   "count_target": 95
+  },
+  {
+   "source": "kubekhona",
+   "target": "kube khona",
+   "kind": "spacing",
+   "family": [
+    "kube khona",
+    "kubekhona"
+   ],
+   "family_z": 6.13,
+   "transcriber_share": 0.313,
+   "context": 0.288,
+   "norm_votes": 6,
+   "count_source": 71,
+   "count_target": 256
+  },
+  {
+   "source": "u30",
+   "target": "30",
+   "kind": "spelling",
+   "family": [
+    "30",
+    "u 30",
+    "u30"
+   ],
+   "family_z": 5.33,
+   "transcriber_share": 0.436,
+   "context": 0.241,
+   "norm_votes": 3,
+   "count_source": 40,
+   "count_target": 133
+  },
+  {
+   "source": "umnqondo",
+   "target": "umqondo",
+   "kind": "spelling",
+   "family": [
+    "umnqondo",
+    "umqondo"
+   ],
+   "family_z": 6.09,
+   "transcriber_share": 0.96,
+   "context": 0.332,
+   "norm_votes": 3,
+   "count_source": 22,
+   "count_target": 94
+  },
+  {
+   "source": "yikuphi",
+   "target": "ikuphi",
+   "kind": "spelling",
+   "family": [
+    "'ikuphi",
+    "ikuphi",
+    "yikuphi"
+   ],
+   "family_z": 6.04,
+   "transcriber_share": 0.504,
+   "context": 0.371,
+   "norm_votes": 7,
+   "count_source": 33,
+   "count_target": 218
+  },
+  {
+   "source": "angikwazi",
+   "target": "ngikwazi",
+   "kind": "spelling",
+   "family": [
+    "angikwazi",
+    "ngikwazi",
+    "ngkwazi"
+   ],
+   "family_z": 3.09,
+   "transcriber_share": 0.316,
+   "context": 0.271,
+   "norm_votes": 5,
+   "count_source": 141,
+   "count_target": 293
+  },
+  {
+   "source": "ngkwazi",
+   "target": "ngikwazi",
+   "kind": "spelling",
+   "family": [
+    "angikwazi",
+    "ngikwazi",
+    "ngkwazi"
+   ],
+   "family_z": 6.02,
+   "transcriber_share": 0.616,
+   "context": 0.271,
+   "norm_votes": 5,
+   "count_source": 13,
+   "count_target": 293
+  },
+  {
+   "source": "ngikhe",
+   "target": "ngike",
+   "kind": "spelling",
+   "family": [
+    "ngike",
+    "ngikhe"
+   ],
+   "family_z": 5.92,
+   "transcriber_share": 0.542,
+   "context": 0.276,
+   "norm_votes": 5,
+   "count_source": 12,
+   "count_target": 310
+  },
+  {
+   "source": "lezozinto",
+   "target": "lezo zinto",
+   "kind": "spacing",
+   "family": [
+    "lezo zinto",
+    "lezozinto"
+   ],
+   "family_z": 5.88,
+   "transcriber_share": 0.508,
+   "context": 0.328,
+   "norm_votes": 5,
+   "count_source": 66,
+   "count_target": 138
+  },
+  {
+   "source": "ngyathanda",
+   "target": "ngiyathanda",
+   "kind": "spelling",
+   "family": [
+    "ngiyathanda",
+    "ngyathanda"
+   ],
+   "family_z": 5.81,
+   "transcriber_share": 0.626,
+   "context": 0.233,
+   "norm_votes": 5,
+   "count_source": 32,
+   "count_target": 77
+  },
+  {
+   "source": "yayibona",
+   "target": "uyayibona",
+   "kind": "spelling",
+   "family": [
+    "uyayibona",
+    "yayibona"
+   ],
+   "family_z": 5.76,
+   "transcriber_share": 0.55,
+   "context": 0.314,
+   "norm_votes": 4,
+   "count_source": 33,
+   "count_target": 233
+  },
+  {
+   "source": "neyingane",
+   "target": "nezingane",
+   "kind": "spelling",
+   "family": [
+    "neyingane",
+    "nezingane"
+   ],
+   "family_z": 5.71,
+   "transcriber_share": 1.0,
+   "context": 0.275,
+   "norm_votes": 2,
+   "count_source": 35,
+   "count_target": 31
+  },
+  {
+   "source": "okumele",
+   "target": "ekumele",
+   "kind": "spelling",
+   "family": [
+    "ekumele",
+    "okumele"
+   ],
+   "family_z": 5.58,
+   "transcriber_share": 0.821,
+   "context": 0.344,
+   "norm_votes": 3,
+   "count_source": 105,
+   "count_target": 49
+  },
+  {
+   "source": "isocial",
+   "target": "social",
+   "kind": "spelling",
+   "family": [
+    "isocial",
+    "social",
+    "usocial"
+   ],
+   "family_z": 5.58,
+   "transcriber_share": 0.999,
+   "context": 0.382,
+   "norm_votes": 3,
+   "count_source": 16,
+   "count_target": 191
+  },
+  {
+   "source": "usocial",
+   "target": "social",
+   "kind": "spelling",
+   "family": [
+    "isocial",
+    "social",
+    "usocial"
+   ],
+   "family_z": 4.1,
+   "transcriber_share": 0.999,
+   "context": 0.248,
+   "norm_votes": 3,
+   "count_source": 11,
+   "count_target": 191
+  },
+  {
+   "source": "weslisa",
+   "target": "wesilisa",
+   "kind": "spelling",
+   "family": [
+    "wesilisa",
+    "weslisa"
+   ],
+   "family_z": 5.56,
+   "transcriber_share": 1.0,
+   "context": 0.334,
+   "norm_votes": 3,
+   "count_source": 21,
+   "count_target": 85
+  },
+  {
+   "source": "ukhe",
+   "target": "uke",
+   "kind": "spelling",
+   "family": [
+    "uke",
+    "ukhe"
+   ],
+   "family_z": 5.56,
+   "transcriber_share": 0.934,
+   "context": 0.208,
+   "norm_votes": 4,
+   "count_source": 15,
+   "count_target": 262
+  },
+  {
+   "source": "mandoda",
+   "target": "madoda",
+   "kind": "spelling",
+   "family": [
+    "madoda",
+    "mandoda"
+   ],
+   "family_z": 5.48,
+   "transcriber_share": 1.0,
+   "context": 0.274,
+   "norm_votes": 2,
+   "count_source": 23,
+   "count_target": 44
+  },
+  {
+   "source": "eyincane",
+   "target": "ezincane",
+   "kind": "spelling",
+   "family": [
+    "eyincane",
+    "ezincane"
+   ],
+   "family_z": 5.39,
+   "transcriber_share": 0.533,
+   "context": 0.289,
+   "norm_votes": 2,
+   "count_source": 31,
+   "count_target": 58
+  },
+  {
+   "source": "ukushitsha",
+   "target": "ukushintsha",
+   "kind": "spelling",
+   "family": [
+    "ukushintsha",
+    "ukushitsha"
+   ],
+   "family_z": 5.39,
+   "transcriber_share": 1.0,
+   "context": 0.229,
+   "norm_votes": 3,
+   "count_source": 49,
+   "count_target": 41
+  },
+  {
+   "source": "high",
+   "target": "ehigh",
+   "kind": "spelling",
+   "family": [
+    "ehigh",
+    "high"
+   ],
+   "family_z": 5.38,
+   "transcriber_share": 0.804,
+   "context": 0.351,
+   "norm_votes": 3,
+   "count_source": 62,
+   "count_target": 36
+  },
+  {
+   "source": "kwi concert",
+   "target": "kwiconcert",
+   "kind": "spacing",
+   "family": [
+    "kwi concert",
+    "kwiconcert"
+   ],
+   "family_z": 5.35,
+   "transcriber_share": 1.0,
+   "context": 0.215,
+   "norm_votes": 2,
+   "count_source": 34,
+   "count_target": 21
+  },
+  {
+   "source": "itopic",
+   "target": "topic",
+   "kind": "spelling",
+   "family": [
+    "itopic",
+    "topic"
+   ],
+   "family_z": 5.3,
+   "transcriber_share": 0.52,
+   "context": 0.305,
+   "norm_votes": 3,
+   "count_source": 54,
+   "count_target": 151
+  },
+  {
+   "source": "wesfazane",
+   "target": "wesifazane",
+   "kind": "spelling",
+   "family": [
+    "wesfazane",
+    "wesifazane"
+   ],
+   "family_z": 5.3,
+   "transcriber_share": 0.991,
+   "context": 0.231,
+   "norm_votes": 2,
+   "count_source": 18,
+   "count_target": 187
+  },
+  {
+   "source": "isitayela",
+   "target": "istayela",
+   "kind": "spelling",
+   "family": [
+    "isitayela",
+    "istayela",
+    "sitayela"
+   ],
+   "family_z": 5.26,
+   "transcriber_share": 0.89,
+   "context": 0.456,
+   "norm_votes": 3,
+   "count_source": 122,
+   "count_target": 31
+  },
+  {
+   "source": "izilimu",
+   "target": "izilimi",
+   "kind": "spelling",
+   "family": [
+    "izilimi",
+    "izilimu"
+   ],
+   "family_z": 5.24,
+   "transcriber_share": 0.978,
+   "context": 0.468,
+   "norm_votes": 4,
+   "count_source": 21,
+   "count_target": 69
+  },
+  {
+   "source": "skhuluma",
+   "target": "sikhuluma",
+   "kind": "spelling",
+   "family": [
+    "sikhuluma",
+    "skhuluma"
+   ],
+   "family_z": 5.2,
+   "transcriber_share": 0.335,
+   "context": 0.436,
+   "norm_votes": 4,
+   "count_source": 20,
+   "count_target": 149
+  },
+  {
+   "source": "ngyakutshela",
+   "target": "ngiyakutshela",
+   "kind": "spelling",
+   "family": [
+    "ngiyakutshela",
+    "ngyakutshela"
+   ],
+   "family_z": 5.13,
+   "transcriber_share": 0.676,
+   "context": 0.201,
+   "norm_votes": 2,
+   "count_source": 59,
+   "count_target": 90
+  },
+  {
+   "source": "es'khathini",
+   "target": "esikhathini",
+   "kind": "spelling",
+   "family": [
+    "es'khathini",
+    "esikhathini",
+    "eskhathini"
+   ],
+   "family_z": 3.66,
+   "transcriber_share": 0.618,
+   "context": 0.397,
+   "norm_votes": 3,
+   "count_source": 12,
+   "count_target": 212
+  },
+  {
+   "source": "eskhathini",
+   "target": "esikhathini",
+   "kind": "spelling",
+   "family": [
+    "es'khathini",
+    "esikhathini",
+    "eskhathini"
+   ],
+   "family_z": 5.13,
+   "transcriber_share": 0.554,
+   "context": 0.38,
+   "norm_votes": 3,
+   "count_source": 49,
+   "count_target": 212
+  },
+  {
+   "source": "ngolimu",
+   "target": "ngolimi",
+   "kind": "spelling",
+   "family": [
+    "ngolimi",
+    "ngolimu"
+   ],
+   "family_z": 5.12,
+   "transcriber_share": 1.0,
+   "context": 0.273,
+   "norm_votes": 5,
+   "count_source": 15,
+   "count_target": 54
+  },
+  {
+   "source": "ngishitshe",
+   "target": "ngishintshe",
+   "kind": "spelling",
+   "family": [
+    "ngishintshe",
+    "ngishitshe"
+   ],
+   "family_z": 4.97,
+   "transcriber_share": 1.0,
+   "context": 0.222,
+   "norm_votes": 3,
+   "count_source": 20,
+   "count_target": 29
+  },
+  {
+   "source": "i wifi",
+   "target": "iwifi",
+   "kind": "spacing",
+   "family": [
+    "i wifi",
+    "iwifi",
+    "wifi"
+   ],
+   "family_z": 4.95,
+   "transcriber_share": 0.836,
+   "context": 0.324,
+   "norm_votes": 2,
+   "count_source": 20,
+   "count_target": 37
+  },
+  {
+   "source": "inetwork",
+   "target": "network",
+   "kind": "spelling",
+   "family": [
+    "i network",
+    "inetwork",
+    "network"
+   ],
+   "family_z": 4.63,
+   "transcriber_share": 0.694,
+   "context": 0.34,
+   "norm_votes": 2,
+   "count_source": 35,
+   "count_target": 85
+  },
+  {
+   "source": "ezu",
+   "target": "ezi",
+   "kind": "spelling",
+   "family": [
+    "ezi",
+    "ezu"
+   ],
+   "family_z": 4.92,
+   "transcriber_share": 0.508,
+   "context": 0.201,
+   "norm_votes": 6,
+   "count_source": 46,
+   "count_target": 121
+  },
+  {
+   "source": "esitolo",
+   "target": "estolo",
+   "kind": "spelling",
+   "family": [
+    "esitolo",
+    "estolo"
+   ],
+   "family_z": 4.86,
+   "transcriber_share": 0.706,
+   "context": 0.258,
+   "norm_votes": 3,
+   "count_source": 48,
+   "count_target": 43
+  },
+  {
+   "source": "ngalesoskhathi",
+   "target": "ngalesosikhathi",
+   "kind": "spelling",
+   "family": [
+    "ngaleso skhathi",
+    "ngalesosikhathi",
+    "ngalesoskhathi"
+   ],
+   "family_z": 4.6,
+   "transcriber_share": 1.0,
+   "context": 0.223,
+   "norm_votes": 2,
+   "count_source": 32,
+   "count_target": 18
+  },
+  {
+   "source": "mahala",
+   "target": "mahhala",
+   "kind": "spelling",
+   "family": [
+    "mahala",
+    "mahhala"
+   ],
+   "family_z": 4.8,
+   "transcriber_share": 1.0,
+   "context": 0.257,
+   "norm_votes": 2,
+   "count_source": 15,
+   "count_target": 65
+  },
+  {
+   "source": "e mars",
+   "target": "emars",
+   "kind": "spacing",
+   "family": [
+    "e mars",
+    "emars"
+   ],
+   "family_z": 4.76,
+   "transcriber_share": 0.938,
+   "context": 0.367,
+   "norm_votes": 2,
+   "count_source": 15,
+   "count_target": 55
+  },
+  {
+   "source": "isdingo",
+   "target": "isidingo",
+   "kind": "spelling",
+   "family": [
+    "isdingo",
+    "isidingo"
+   ],
+   "family_z": 4.67,
+   "transcriber_share": 0.963,
+   "context": 0.585,
+   "norm_votes": 4,
+   "count_source": 18,
+   "count_target": 106
+  },
+  {
+   "source": "ugrade",
+   "target": "grade",
+   "kind": "spelling",
+   "family": [
+    "grade",
+    "u grade",
+    "ugrade"
+   ],
+   "family_z": 3.83,
+   "transcriber_share": 0.711,
+   "context": 0.432,
+   "norm_votes": 4,
+   "count_source": 24,
+   "count_target": 132
+  },
+  {
+   "source": "lowomuntu",
+   "target": "lowo muntu",
+   "kind": "spacing",
+   "family": [
+    "lowo muntu",
+    "lowomuntu"
+   ],
+   "family_z": 4.59,
+   "transcriber_share": 0.635,
+   "context": 0.25,
+   "norm_votes": 3,
+   "count_source": 46,
+   "count_target": 69
+  },
+  {
+   "source": "emthathu",
+   "target": "emithathu",
+   "kind": "spelling",
+   "family": [
+    "emithathu",
+    "emthathu"
+   ],
+   "family_z": 4.57,
+   "transcriber_share": 1.0,
+   "context": 0.209,
+   "norm_votes": 3,
+   "count_source": 48,
+   "count_target": 26
+  },
+  {
+   "source": "kagesi",
+   "target": "kwagesi",
+   "kind": "spelling",
+   "family": [
+    "kagesi",
+    "kwagesi"
+   ],
+   "family_z": 4.56,
+   "transcriber_share": 0.521,
+   "context": 0.394,
+   "norm_votes": 2,
+   "count_source": 59,
+   "count_target": 66
+  },
+  {
+   "source": "umuphi",
+   "target": "imuphi",
+   "kind": "spelling",
+   "family": [
+    "imuphi",
+    "umuphi",
+    "yimuphi"
+   ],
+   "family_z": 3.01,
+   "transcriber_share": 1.0,
+   "context": 0.458,
+   "norm_votes": 5,
+   "count_source": 13,
+   "count_target": 124
+  },
+  {
+   "source": "yimuphi",
+   "target": "imuphi",
+   "kind": "spelling",
+   "family": [
+    "imuphi",
+    "umuphi",
+    "yimuphi"
+   ],
+   "family_z": 4.5,
+   "transcriber_share": 0.371,
+   "context": 0.512,
+   "norm_votes": 5,
+   "count_source": 24,
+   "count_target": 124
+  },
+  {
+   "source": "leyomali",
+   "target": "leyo mali",
+   "kind": "spacing",
+   "family": [
+    "leyo mali",
+    "leyomali"
+   ],
+   "family_z": 4.49,
+   "transcriber_share": 1.0,
+   "context": 0.245,
+   "norm_votes": 3,
+   "count_source": 35,
+   "count_target": 39
+  },
+  {
+   "source": "iynkundla",
+   "target": "inkundla",
+   "kind": "spelling",
+   "family": [
+    "inkundla",
+    "iynkundla"
+   ],
+   "family_z": 4.47,
+   "transcriber_share": 0.463,
+   "context": 0.305,
+   "norm_votes": 5,
+   "count_source": 30,
+   "count_target": 126
+  },
+  {
+   "source": "eyinkulu",
+   "target": "ezinkulu",
+   "kind": "spelling",
+   "family": [
+    "eyinkulu",
+    "ezinkulu"
+   ],
+   "family_z": 4.46,
+   "transcriber_share": 0.674,
+   "context": 0.302,
+   "norm_votes": 1,
+   "count_source": 26,
+   "count_target": 38
+  },
+  {
+   "source": "engathanda",
+   "target": "ongathanda",
+   "kind": "spelling",
+   "family": [
+    "engathanda",
+    "ongathanda"
+   ],
+   "family_z": 4.44,
+   "transcriber_share": 0.43,
+   "context": 0.489,
+   "norm_votes": 5,
+   "count_source": 80,
+   "count_target": 218
+  },
+  {
+   "source": "bakwazi",
+   "target": "bekwazi",
+   "kind": "spelling",
+   "family": [
+    "bakwazi",
+    "bekwazi"
+   ],
+   "family_z": 4.42,
+   "transcriber_share": 0.341,
+   "context": 0.366,
+   "norm_votes": 4,
+   "count_source": 120,
+   "count_target": 114
+  },
+  {
+   "source": "imnyaka",
+   "target": "iminyaka",
+   "kind": "spelling",
+   "family": [
+    "iminyaka",
+    "imnyaka"
+   ],
+   "family_z": 4.4,
+   "transcriber_share": 0.471,
+   "context": 0.251,
+   "norm_votes": 4,
+   "count_source": 67,
+   "count_target": 135
+  },
+  {
+   "source": "kubakhona",
+   "target": "kuba khona",
+   "kind": "spacing",
+   "family": [
+    "kuba khona",
+    "kubakhona"
+   ],
+   "family_z": 4.31,
+   "transcriber_share": 1.0,
+   "context": 0.32,
+   "norm_votes": 5,
+   "count_source": 22,
+   "count_target": 94
+  },
+  {
+   "source": "ungumuntu",
+   "target": "ngumuntu",
+   "kind": "spelling",
+   "family": [
+    "ngumuntu",
+    "ungumuntu"
+   ],
+   "family_z": 4.29,
+   "transcriber_share": 0.546,
+   "context": 0.309,
+   "norm_votes": 5,
+   "count_source": 24,
+   "count_target": 140
+  },
+  {
+   "source": "besfazane",
+   "target": "besifazane",
+   "kind": "spelling",
+   "family": [
+    "besfazane",
+    "besifazane"
+   ],
+   "family_z": 4.26,
+   "transcriber_share": 0.455,
+   "context": 0.398,
+   "norm_votes": 2,
+   "count_source": 15,
+   "count_target": 111
+  },
+  {
+   "source": "ngafuna",
+   "target": "ngfuna",
+   "kind": "spelling",
+   "family": [
+    "ngafuna",
+    "ngfuna"
+   ],
+   "family_z": 4.23,
+   "transcriber_share": 0.787,
+   "context": 0.226,
+   "norm_votes": 2,
+   "count_source": 23,
+   "count_target": 107
+  },
+  {
+   "source": "iyona nto",
+   "target": "iyonanto",
+   "kind": "spacing",
+   "family": [
+    "iyona nto",
+    "iyonanto"
+   ],
+   "family_z": 4.22,
+   "transcriber_share": 0.844,
+   "context": 0.219,
+   "norm_votes": 3,
+   "count_source": 26,
+   "count_target": 79
+  },
+  {
+   "source": "kwezilimu",
+   "target": "kwezilimi",
+   "kind": "spelling",
+   "family": [
+    "kwezilimi",
+    "kwezilimu"
+   ],
+   "family_z": 4.2,
+   "transcriber_share": 0.422,
+   "context": 0.738,
+   "norm_votes": 5,
+   "count_source": 12,
+   "count_target": 103
+  },
+  {
+   "source": "loya",
+   "target": "lowa",
+   "kind": "spelling",
+   "family": [
+    "lowa",
+    "loya"
+   ],
+   "family_z": 4.15,
+   "transcriber_share": 0.545,
+   "context": 0.391,
+   "norm_votes": 4,
+   "count_source": 91,
+   "count_target": 85
+  },
+  {
+   "source": "limu",
+   "target": "limi",
+   "kind": "spelling",
+   "family": [
+    "limi",
+    "limu"
+   ],
+   "family_z": 4.1,
+   "transcriber_share": 0.872,
+   "context": 0.571,
+   "norm_votes": 5,
+   "count_source": 10,
+   "count_target": 77
+  },
+  {
+   "source": "eningizim",
+   "target": "eningizimu",
+   "kind": "spelling",
+   "family": [
+    "eningizim",
+    "eningizimu",
+    "ningizimu"
+   ],
+   "family_z": 3.25,
+   "transcriber_share": 0.976,
+   "context": 0.515,
+   "norm_votes": 4,
+   "count_source": 7,
+   "count_target": 84
+  },
+  {
+   "source": "ningizimu",
+   "target": "eningizimu",
+   "kind": "spelling",
+   "family": [
+    "eningizim",
+    "eningizimu",
+    "ningizimu"
+   ],
+   "family_z": 4.07,
+   "transcriber_share": 0.94,
+   "context": 0.367,
+   "norm_votes": 4,
+   "count_source": 21,
+   "count_target": 84
+  },
+  {
+   "source": "idegree",
+   "target": "degree",
+   "kind": "spelling",
+   "family": [
+    "degree",
+    "idegree"
+   ],
+   "family_z": 4.04,
+   "transcriber_share": 1.0,
+   "context": 0.229,
+   "norm_votes": 3,
+   "count_source": 25,
+   "count_target": 47
+  },
+  {
+   "source": "ngiyake",
+   "target": "ngiyaye",
+   "kind": "spelling",
+   "family": [
+    "ngiyake",
+    "ngiyaye",
+    "ngyaye"
+   ],
+   "family_z": 4.03,
+   "transcriber_share": 0.417,
+   "context": 0.532,
+   "norm_votes": 3,
+   "count_source": 13,
+   "count_target": 77
+  },
+  {
+   "source": "ngyaye",
+   "target": "ngiyaye",
+   "kind": "spelling",
+   "family": [
+    "ngiyake",
+    "ngiyaye",
+    "ngyaye"
+   ],
+   "family_z": 3.1,
+   "transcriber_share": 0.917,
+   "context": 0.403,
+   "norm_votes": 3,
+   "count_source": 7,
+   "count_target": 77
+  },
+  {
+   "source": "eyimpilweni",
+   "target": "ezimpilweni",
+   "kind": "spelling",
+   "family": [
+    "eyimpilweni",
+    "ezimpilweni"
+   ],
+   "family_z": 4.03,
+   "transcriber_share": 1.0,
+   "context": 0.539,
+   "norm_votes": 2,
+   "count_source": 11,
+   "count_target": 31
+  },
+  {
+   "source": "suku",
+   "target": "usuku",
+   "kind": "spelling",
+   "family": [
+    "suku",
+    "usuku"
+   ],
+   "family_z": 3.87,
+   "transcriber_share": 0.357,
+   "context": 0.314,
+   "norm_votes": 5,
+   "count_source": 47,
+   "count_target": 267
+  },
+  {
+   "source": "uk'cishwa",
+   "target": "ukucishwa",
+   "kind": "spelling",
+   "family": [
+    "uk'cishwa",
+    "ukucishwa"
+   ],
+   "family_z": 3.81,
+   "transcriber_share": 0.777,
+   "context": 0.448,
+   "norm_votes": 2,
+   "count_source": 11,
+   "count_target": 37
+  },
+  {
+   "source": "edolobeni",
+   "target": "edolobheni",
+   "kind": "spelling",
+   "family": [
+    "edolobeni",
+    "edolobheni"
+   ],
+   "family_z": 3.79,
+   "transcriber_share": 0.469,
+   "context": 0.336,
+   "norm_votes": 5,
+   "count_source": 6,
+   "count_target": 171
+  },
+  {
+   "source": "iyo",
+   "target": "yiyo",
+   "kind": "spelling",
+   "family": [
+    "iyo",
+    "yiyo"
+   ],
+   "family_z": 3.78,
+   "transcriber_share": 0.887,
+   "context": 0.231,
+   "norm_votes": 3,
+   "count_source": 21,
+   "count_target": 62
+  },
+  {
+   "source": "eyukuthi",
+   "target": "ewukuthi",
+   "kind": "spelling",
+   "family": [
+    "ewukuthi",
+    "eyukuthi"
+   ],
+   "family_z": 3.73,
+   "transcriber_share": 1.0,
+   "context": 0.219,
+   "norm_votes": 2,
+   "count_source": 11,
+   "count_target": 54
+  },
+  {
+   "source": "ngyafisa",
+   "target": "ngiyafisa",
+   "kind": "spelling",
+   "family": [
+    "ngiyafisa",
+    "ngyafisa"
+   ],
+   "family_z": 3.69,
+   "transcriber_share": 0.429,
+   "context": 0.354,
+   "norm_votes": 6,
+   "count_source": 30,
+   "count_target": 118
+  },
+  {
+   "source": "nghlezi",
+   "target": "ngihlezi",
+   "kind": "spelling",
+   "family": [
+    "nghlezi",
+    "ngihlezi"
+   ],
+   "family_z": 3.69,
+   "transcriber_share": 1.0,
+   "context": 0.209,
+   "norm_votes": 4,
+   "count_source": 8,
+   "count_target": 97
+  },
+  {
+   "source": "okhuluma",
+   "target": "ekhuluma",
+   "kind": "spelling",
+   "family": [
+    "ekhuluma",
+    "okhuluma"
+   ],
+   "family_z": 3.68,
+   "transcriber_share": 0.453,
+   "context": 0.244,
+   "norm_votes": 3,
+   "count_source": 102,
+   "count_target": 98
+  },
+  {
+   "source": "idoloba",
+   "target": "idolobha",
+   "kind": "spelling",
+   "family": [
+    "idoloba",
+    "idolobha"
+   ],
+   "family_z": 3.62,
+   "transcriber_share": 1.0,
+   "context": 0.275,
+   "norm_votes": 4,
+   "count_source": 7,
+   "count_target": 98
+  },
+  {
+   "source": "uk'bona",
+   "target": "ukubona",
+   "kind": "spelling",
+   "family": [
+    "uk'bona",
+    "ukubona"
+   ],
+   "family_z": 3.52,
+   "transcriber_share": 0.406,
+   "context": 0.228,
+   "norm_votes": 6,
+   "count_source": 8,
+   "count_target": 160
+  },
+  {
+   "source": "istory",
+   "target": "story",
+   "kind": "spelling",
+   "family": [
+    "istory",
+    "story"
+   ],
+   "family_z": 3.5,
+   "transcriber_share": 0.763,
+   "context": 0.204,
+   "norm_votes": 1,
+   "count_source": 26,
+   "count_target": 67
+  },
+  {
+   "source": "yayibo",
+   "target": "uyayibo",
+   "kind": "spelling",
+   "family": [
+    "uyayibo",
+    "yayibo"
+   ],
+   "family_z": 3.48,
+   "transcriber_share": 0.358,
+   "context": 0.223,
+   "norm_votes": 3,
+   "count_source": 28,
+   "count_target": 79
+  },
+  {
+   "source": "ewumuntu",
+   "target": "uwumuntu",
+   "kind": "spelling",
+   "family": [
+    "ewumuntu",
+    "uwumuntu"
+   ],
+   "family_z": 3.34,
+   "transcriber_share": 0.726,
+   "context": 0.287,
+   "norm_votes": 4,
+   "count_source": 29,
+   "count_target": 136
+  },
+  {
+   "source": "engingathanda",
+   "target": "ngingathanda",
+   "kind": "spelling",
+   "family": [
+    "engingathanda",
+    "ngingathanda"
+   ],
+   "family_z": 3.32,
+   "transcriber_share": 0.345,
+   "context": 0.262,
+   "norm_votes": 6,
+   "count_source": 91,
+   "count_target": 198
+  },
+  {
+   "source": "200",
+   "target": "2000",
+   "kind": "spelling",
+   "family": [
+    "200",
+    "2000"
+   ],
+   "family_z": 3.29,
+   "transcriber_share": 1.0,
+   "context": 0.232,
+   "norm_votes": 1,
+   "count_source": 9,
+   "count_target": 43
+  },
+  {
+   "source": "mengase",
+   "target": "mangase",
+   "kind": "spelling",
+   "family": [
+    "mangase",
+    "mengase"
+   ],
+   "family_z": 3.27,
+   "transcriber_share": 0.645,
+   "context": 0.31,
+   "norm_votes": 5,
+   "count_source": 31,
+   "count_target": 186
+  },
+  {
+   "source": "bane",
+   "target": "babe",
+   "kind": "spelling",
+   "family": [
+    "babe",
+    "bane"
+   ],
+   "family_z": 3.24,
+   "transcriber_share": 0.593,
+   "context": 0.21,
+   "norm_votes": 5,
+   "count_source": 23,
+   "count_target": 130
+  },
+  {
+   "source": "technology",
+   "target": "itechnology",
+   "kind": "spelling",
+   "family": [
+    "itechnology",
+    "technology"
+   ],
+   "family_z": 3.2,
+   "transcriber_share": 0.321,
+   "context": 0.206,
+   "norm_votes": 2,
+   "count_source": 33,
+   "count_target": 36
+  },
+  {
+   "source": "kuqamba",
+   "target": "ukuqamba",
+   "kind": "spelling",
+   "family": [
+    "kuqamba",
+    "ukuqamba"
+   ],
+   "family_z": 3.15,
+   "transcriber_share": 0.462,
+   "context": 0.665,
+   "norm_votes": 6,
+   "count_source": 7,
+   "count_target": 122
+  },
+  {
+   "source": "inhle",
+   "target": "yinhle",
+   "kind": "spelling",
+   "family": [
+    "inhle",
+    "yinhle"
+   ],
+   "family_z": 3.06,
+   "transcriber_share": 0.446,
+   "context": 0.22,
+   "norm_votes": 5,
+   "count_source": 32,
+   "count_target": 83
+  },
+  {
+   "source": "oo",
+   "target": "o o",
+   "kind": "spacing",
+   "family": [
+    "o o",
+    "oo"
+   ],
+   "family_z": 3.06,
+   "transcriber_share": 0.865,
+   "context": 0.293,
+   "norm_votes": 3,
+   "count_source": 10,
+   "count_target": 84
+  },
+  {
+   "source": "ngakwazi",
+   "target": "ngyakwazi",
+   "kind": "spelling",
+   "family": [
+    "ngakwazi",
+    "ngyakwazi"
+   ],
+   "family_z": 3.04,
+   "transcriber_share": 0.877,
+   "context": 0.203,
+   "norm_votes": 2,
+   "count_source": 30,
+   "count_target": 45
+  },
+  {
+   "source": "kuyobe",
+   "target": "kuzobe",
+   "kind": "spelling",
+   "family": [
+    "kuyobe",
+    "kuzobe"
+   ],
+   "family_z": 3.03,
+   "transcriber_share": 0.39,
+   "context": 0.326,
+   "norm_votes": 5,
+   "count_source": 53,
+   "count_target": 172
+  },
+  {
+   "source": "aybo",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "aybo",
+    "ayibo"
+   ],
+   "rate_ratio": 39.9,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.71,
+   "rates_per_10k": {
+    "38f6f23e": 14.6,
+    "71f4256c": 0.0,
+    "a5761223": 17.4,
+    "a5d2e6b9": 4.7,
+    "c114189d": 20.0
+   }
+  },
+  {
+   "source": "ayibo",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "aybo",
+    "ayibo"
+   ],
+   "rate_ratio": 39.9,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.71,
+   "rates_per_10k": {
+    "38f6f23e": 14.6,
+    "71f4256c": 0.0,
+    "a5761223": 17.4,
+    "a5d2e6b9": 4.7,
+    "c114189d": 20.0
+   }
+  },
+  {
+   "source": "mh",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "mh",
+    "mhm"
+   ],
+   "rate_ratio": 229.7,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.96,
+   "rates_per_10k": {
+    "38f6f23e": 53.6,
+    "71f4256c": 0.0,
+    "a5761223": 9.4,
+    "a5d2e6b9": 4.3,
+    "c114189d": 114.8
+   }
+  },
+  {
+   "source": "mhm",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "mh",
+    "mhm"
+   ],
+   "rate_ratio": 229.7,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.96,
+   "rates_per_10k": {
+    "38f6f23e": 53.6,
+    "71f4256c": 0.0,
+    "a5761223": 9.4,
+    "a5d2e6b9": 4.3,
+    "c114189d": 114.8
+   }
+  },
+  {
+   "source": "inte",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "inte",
+    "inte'",
+    "nte"
+   ],
+   "rate_ratio": 21.8,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.73,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 0.0,
+    "a5761223": 0.1,
+    "a5d2e6b9": 9.6,
+    "c114189d": 10.9
+   }
+  },
+  {
+   "source": "inte'",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "inte",
+    "inte'",
+    "nte"
+   ],
+   "rate_ratio": 21.8,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.73,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 0.0,
+    "a5761223": 0.1,
+    "a5d2e6b9": 9.6,
+    "c114189d": 10.9
+   }
+  },
+  {
+   "source": "nte",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "inte",
+    "inte'",
+    "nte"
+   ],
+   "rate_ratio": 21.8,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.73,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 0.0,
+    "a5761223": 0.1,
+    "a5d2e6b9": 9.6,
+    "c114189d": 10.9
+   }
+  },
+  {
+   "source": "cuz",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "cuz"
+   ],
+   "rate_ratio": 21.3,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.55,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 0.0,
+    "a5761223": 0.0,
+    "a5d2e6b9": 10.7,
+    "c114189d": 0.0
+   }
+  },
+  {
+   "source": "eeh",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "eeh"
+   ],
+   "rate_ratio": 66.1,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.83,
+   "rates_per_10k": {
+    "38f6f23e": 6.8,
+    "71f4256c": 0.0,
+    "a5761223": 0.1,
+    "a5d2e6b9": 33.0,
+    "c114189d": 0.0
+   }
+  },
+  {
+   "source": "ehh",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "ehh"
+   ],
+   "rate_ratio": 31.4,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.62,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 1.3,
+    "a5761223": 0.5,
+    "a5d2e6b9": 15.7,
+    "c114189d": 1.3
+   }
+  },
+  {
+   "source": "eyi",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "eyi"
+   ],
+   "rate_ratio": 54.1,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.85,
+   "rates_per_10k": {
+    "38f6f23e": 22.8,
+    "71f4256c": 0.2,
+    "a5761223": 24.7,
+    "a5d2e6b9": 3.6,
+    "c114189d": 27.0
+   }
+  },
+  {
+   "source": "eyy",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "eyy"
+   ],
+   "rate_ratio": 26.1,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.76,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 0.0,
+    "a5761223": 0.1,
+    "a5d2e6b9": 13.0,
+    "c114189d": 0.1
+   }
+  },
+  {
+   "source": "koud",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "koud"
+   ],
+   "rate_ratio": 27.3,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.69,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 0.0,
+    "a5761223": 0.0,
+    "a5d2e6b9": 13.6,
+    "c114189d": 0.0
+   }
+  },
+  {
+   "source": "mhh",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "mhh"
+   ],
+   "rate_ratio": 41.8,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.62,
+   "rates_per_10k": {
+    "38f6f23e": 0.1,
+    "71f4256c": 0.4,
+    "a5761223": 0.1,
+    "a5d2e6b9": 20.9,
+    "c114189d": 2.3
+   }
+  },
+  {
+   "source": "mmh",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "mmh"
+   ],
+   "rate_ratio": 141.6,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.86,
+   "rates_per_10k": {
+    "38f6f23e": 5.6,
+    "71f4256c": 1.5,
+    "a5761223": 0.2,
+    "a5d2e6b9": 70.8,
+    "c114189d": 0.4
+   }
+  },
+  {
+   "source": "njr",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "njr"
+   ],
+   "rate_ratio": 25.5,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.62,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 0.4,
+    "a5761223": 0.0,
+    "a5d2e6b9": 12.7,
+    "c114189d": 0.0
+   }
+  },
+  {
+   "source": "ohho",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "ohho"
+   ],
+   "rate_ratio": 32.0,
+   "top_group": "a5761223",
+   "top_group_session_share": 0.83,
+   "rates_per_10k": {
+    "38f6f23e": 0.2,
+    "71f4256c": 0.4,
+    "a5761223": 16.0,
+    "a5d2e6b9": 0.0,
+    "c114189d": 1.1
+   }
+  },
+  {
+   "source": "uh",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "uh"
+   ],
+   "rate_ratio": 30.9,
+   "top_group": "c114189d",
+   "top_group_session_share": 0.67,
+   "rates_per_10k": {
+    "38f6f23e": 3.4,
+    "71f4256c": 1.7,
+    "a5761223": 0.4,
+    "a5d2e6b9": 0.0,
+    "c114189d": 15.4
+   }
+  },
+  {
+   "source": "uhm",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "uhm"
+   ],
+   "rate_ratio": 22.6,
+   "top_group": "71f4256c",
+   "top_group_session_share": 0.76,
+   "rates_per_10k": {
+    "38f6f23e": 9.1,
+    "71f4256c": 11.3,
+    "a5761223": 7.0,
+    "a5d2e6b9": 11.3,
+    "c114189d": 0.5
+   }
+  },
+  {
+   "source": "yha",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "yha"
+   ],
+   "rate_ratio": 27.9,
+   "top_group": "a5d2e6b9",
+   "top_group_session_share": 0.72,
+   "rates_per_10k": {
+    "38f6f23e": 0.0,
+    "71f4256c": 0.4,
+    "a5761223": 0.4,
+    "a5d2e6b9": 13.9,
+    "c114189d": 0.0
+   }
+  },
+  {
+   "source": "yo",
+   "target": "",
+   "kind": "deletion",
+   "unit": [
+    "yo"
+   ],
+   "rate_ratio": 21.8,
+   "top_group": "a5761223",
+   "top_group_session_share": 0.65,
+   "rates_per_10k": {
+    "38f6f23e": 0.4,
+    "71f4256c": 0.8,
+    "a5761223": 10.9,
+    "a5d2e6b9": 2.2,
+    "c114189d": 1.3
+   }
+  }
+ ]
+}
