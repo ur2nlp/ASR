@@ -1,0 +1,23 @@
+# Session-level 5-fold cross-validation over the whole Zulu v2 corpus
+# (dataset=zulu_v2), for the per-utterance WER regression.
+#
+# Every transcribed Zulu session lands in exactly one test fold; run
+# split.test_fold=0..4 with the same seed. Sessions are kept whole in test and
+# dev, so a test utterance's own session is never trained on, while its dyad's
+# other sessions usually are. Folds are balanced in usable (<= 30 s) hours.
+#
+# The v2 key_pattern is repeated from zulu_matched_v2.yaml: v2 adds long-span
+# pieces named {stem}_{index:03d}_{piece:02d}.wav.
+
+defaults:
+  - zulu_loto
+  - _self_
+
+name: zulu-session-cv
+key_pattern: '^([0-9a-f]{32})_\d+(?:_\d+)?\.wav$'
+
+test: {language: [zulu]}
+test_group_by: session
+test_size_unit: hours
+test_folds: 5
+test_fold: ???
