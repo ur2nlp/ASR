@@ -57,6 +57,18 @@ train: null
 # key). null holds out all of it.
 test_size: null
 test_group_by: null
+# How test_size is measured, and what test_folds balances: `examples` or `hours`
+# (of usable audio, within dataset.max_audio_length_seconds).
+test_size_unit: examples
+# K-fold cross-validation: partition the `test` selection into test_folds folds of
+# whole test_group_by groups (seeded shuffle, each group to the smallest fold so
+# far) and test on fold test_fold (0-based). The other folds are ordinary data
+# for dev and train. Run test_fold=0..K-1 with one seed to test every selected
+# example once. Excludes test_size and test_remainder=train.
+#   'split.test={language:[xx]}' split.test_group_by=session
+#   split.test_size_unit=hours split.test_folds=5 split.test_fold=0
+test_folds: null
+test_fold: null
 # Where the test-selected examples *not* held out go: `exclude` or `train`.
 # Never dev, so both choices share one dev set (and one test set).
 test_remainder: exclude

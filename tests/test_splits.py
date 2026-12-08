@@ -436,6 +436,120 @@ class TestMatchedHoldout:
         assert examples != hours
 
 
+class TestFolds:
+    """K-fold cross-validation over whole groups of the test selection."""
+
+    # 3 transcribers x 5 sessions x 2 recordings, 2 segments each
+    ROWS = [
+        {
+            "recording": f"{transcriber}{session}r{recording}",
+            "transcriber": transcriber,
+            "session": f"{transcriber}{session}",
+        }
+        for transcriber in ("A", "B", "C")
+        for session in range(5)
+        for recording in range(2)
+    ]
+    PATHS = [f"{row['recording']}_{index:03d}.wav" for row in ROWS for index in range(2)]
+    DURATIONS = [float(3 + (position % 7)) for position in range(len(PATHS))]
+    NUM_FOLDS = 3
+
+    def _spec(self, tmp_dir, fold=0, **overrides) -> SplitSpec:
+        config = {
+            "enabled": True,
+            "name": "folds",
+            "metadata": _write_metadata(tmp_dir, self.ROWS),
+            "key_pattern": SEGMENT_PATTERN,
+            "test": {"transcriber": ["A", "B", "C"]},
+            "test_group_by": "session",
+            "test_size_unit": "hours",
+            "test_folds": self.NUM_FOLDS,
+            "test_fold": fold,
+            "dev_size": 0.2,
+            "dev_group_by": "session",
+        }
+        config.update(overrides)
+        return SplitSpec.from_config(OmegaConf.create(config))
+
+    def _assign(self, spec, seed=1):
+        return assign_splits(self.PATHS, spec, seed=seed, durations=self.DURATIONS)
+
+    def _all_folds(self, tmp_dir, seed=1, **overrides):
+        return [
+            self._assign(self._spec(tmp_dir, fold=fold, **overrides), seed=seed)
+            for fold in range(self.NUM_FOLDS)
+        ]
+
+    def _sessions(self, indices) -> set[str]:
+        return {self.PATHS[index][:2] for index in indices}
+
+    def test_every_example_is_tested_exactly_once(self, tmp_dir):
+        tested = [index for result in self._all_folds(tmp_dir) for index in result["test"]]
+        assert sorted(tested) == list(range(len(self.PATHS)))
+
+    def test_groups_never_straddle_test_and_training(self, tmp_dir):
+        for result in self._all_folds(tmp_dir):
+            test_sessions = self._sessions(result["test"])
+            assert not test_sessions & self._sessions(result["train"])
+            assert not test_sessions & self._sessions(result["dev"])
+
+    def test_other_folds_supply_dev_and_train(self, tmp_dir):
+        for result in self._all_folds(tmp_dir):
+            assert result["dev"]
+            covered = result["test"] + result["dev"] + result["train"]
+            assert sorted(covered) == list(range(len(self.PATHS)))
+
+    def test_folds_are_balanced_within_one_group(self, tmp_dir):
+        session_hours = {}
+        for path, duration in zip(self.PATHS, self.DURATIONS):
+            session_hours[path[:2]] = session_hours.get(path[:2], 0.0) + duration / 3600.0
+        fold_hours = [
+            sum(self.DURATIONS[index] for index in result["test"]) / 3600.0
+            for result in self._all_folds(tmp_dir)
+        ]
+        assert max(fold_hours) - min(fold_hours) <= max(session_hours.values())
+
+    def test_partition_depends_on_the_seed(self, tmp_dir):
+        first = [self._sessions(result["test"]) for result in self._all_folds(tmp_dir, seed=1)]
+        second = [self._sessions(result["test"]) for result in self._all_folds(tmp_dir, seed=2)]
+        assert first != second
+
+    def test_unselected_rows_stay_in_training(self, tmp_dir):
+        results = self._all_folds(tmp_dir, test={"transcriber": ["A"]})
+        for result in results:
+            assert {self.PATHS[index][0] for index in result["test"]} == {"A"}
+        tested = sorted(index for result in results for index in result["test"])
+        assert tested == [index for index, path in enumerate(self.PATHS) if path[0] == "A"]
+
+    def test_hour_balance_needs_durations(self, tmp_dir):
+        with pytest.raises(ValueError, match="test_folds balanced in hours"):
+            assign_splits(self.PATHS, self._spec(tmp_dir), seed=1)
+
+    def test_example_balance_needs_no_durations(self, tmp_dir):
+        spec = self._spec(tmp_dir, test_size_unit="examples")
+        assert assign_splits(self.PATHS, spec, seed=1)["test"]
+
+    @pytest.mark.parametrize(
+        "overrides, message",
+        [
+            ({"test_fold": None}, "set together"),
+            ({"test_folds": 1, "test_fold": 0}, "test_folds must be"),
+            ({"test_fold": 3}, "test_fold must be"),
+            ({"test_fold": -1}, "test_fold must be"),
+            ({"test": None}, "needs a split.test"),
+            ({"test_size": 0.5}, "exclusive"),
+            ({"test_remainder": "train", "test_size": None}, "does not apply"),
+        ],
+    )
+    def test_invalid_options_rejected(self, tmp_dir, overrides, message):
+        with pytest.raises(ValueError, match=message):
+            self._spec(tmp_dir, **overrides)
+
+    def test_each_fold_has_its_own_id(self, tmp_dir):
+        ids = {self._spec(tmp_dir, fold=fold).split_id(seed=1) for fold in range(3)}
+        assert len(ids) == 3
+
+
 class TestIdStability:
     def test_new_options_absent_from_record_when_unset(self, tmp_dir):
         """Adding the options must not change the id of a split that ignores them.
@@ -446,7 +560,7 @@ class TestIdStability:
         record = _spec(tmp_dir, test={"transcriber": ["A"]}).record(seed=1)
         for option in (
             "test_size", "test_size_unit", "test_group_by", "test_remainder",
-            "train_budget", "train_budget_unit",
+            "train_budget", "train_budget_unit", "test_folds", "test_fold",
         ):
             assert option not in record
 

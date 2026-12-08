@@ -29,6 +29,14 @@ T's held-out data, at equal training size? -- hold out only part of T
 have. The two variants then share their test and dev sets exactly, and differ
 only in whether T's remaining data replaces an equal amount of everyone else's.
 
+For *K-fold cross-validation*, set `test_folds: K` and `test_fold: k` (0-based).
+The `test` selection is partitioned into K folds of whole `test_group_by`
+groups -- shuffled with the seed, then each given to the fold that is smallest
+so far, in `test_size_unit` -- and fold k is the test split. The other folds are
+ordinary data: dev is sampled from them and the rest trains. The partition
+depends only on the seed and the selection, never on k, so running k = 0..K-1
+with one seed tests every selected example exactly once.
+
 The assignment is pure Python over example indices. It reads nothing but the
 metadata file and the audio basenames, so the expensive cached artifacts --
 audio and extracted features -- are shared by every split configuration, and
@@ -81,7 +89,8 @@ class SplitSpec:
             usable audio (examples within the audio-length filter). None holds
             out all of it. Groups are taken whole until the target is reached,
             so the result overshoots by at most one group.
-        test_size_unit: `examples` or `hours` -- how `test_size` is measured.
+        test_size_unit: `examples` or `hours` -- how `test_size` is measured,
+            and what `test_folds` balances.
         test_group_by: Column kept whole when sampling test. Defaults to
             `dev_group_by`, then `key_column`.
         test_remainder: `exclude` or `train` -- where the `test`-selected
@@ -93,6 +102,11 @@ class SplitSpec:
             remainder, when trained on, is always kept; the rest is filled up
             to the budget by whole `dev_group_by` groups in seeded random order.
         train_budget_unit: `hours` (audio duration) or `examples`.
+        test_folds: Number of cross-validation folds the `test` selection is
+            partitioned into, as whole `test_group_by` groups balanced in
+            `test_size_unit`; None for no cross-validation.
+        test_fold: Which fold (0-based) is the test split. Set together with
+            `test_folds`.
     """
 
     name: str
@@ -115,6 +129,8 @@ class SplitSpec:
     test_remainder: str = "exclude"
     train_budget: float | str | None = None
     train_budget_unit: str = "hours"
+    test_folds: int | None = None
+    test_fold: int | None = None
     metadata_digest: str = field(default="", compare=False)
 
     @classmethod
@@ -154,7 +170,7 @@ class SplitSpec:
             raise ValueError(
                 f"split.test_remainder must be 'exclude' or 'train', got {test_remainder!r}"
             )
-        if test_remainder == "train" and test_size is None:
+        if test_remainder == "train" and test_size is None and plain.get("test_folds") is None:
             raise ValueError(
                 "split.test_remainder=train needs split.test_size: without it every "
                 "test-selected example is held out and there is no remainder to train on."
@@ -171,6 +187,34 @@ class SplitSpec:
                 f"split.train_budget_unit must be 'hours' or 'examples', "
                 f"got {train_budget_unit!r}"
             )
+
+        test_folds = plain.get("test_folds")
+        test_fold = plain.get("test_fold")
+        if (test_folds is None) != (test_fold is None):
+            raise ValueError(
+                "split.test_folds and split.test_fold must be set together, "
+                f"got test_folds={test_folds!r}, test_fold={test_fold!r}"
+            )
+        if test_folds is not None:
+            if not isinstance(test_folds, int) or test_folds < 2:
+                raise ValueError(f"split.test_folds must be an integer >= 2, got {test_folds!r}")
+            if not isinstance(test_fold, int) or not 0 <= test_fold < test_folds:
+                raise ValueError(
+                    f"split.test_fold must be an integer in [0, {test_folds - 1}], "
+                    f"got {test_fold!r}"
+                )
+            if plain.get("test") is None:
+                raise ValueError("split.test_folds needs a split.test selection to partition.")
+            if test_size is not None:
+                raise ValueError(
+                    "split.test_folds and split.test_size are exclusive: a fold is the "
+                    "held-out part."
+                )
+            if test_remainder != "exclude":
+                raise ValueError(
+                    "split.test_remainder does not apply with split.test_folds: the other "
+                    "folds always supply dev and train."
+                )
 
         return cls(
             name=plain.get("name") or "split",
@@ -193,6 +237,8 @@ class SplitSpec:
             test_remainder=test_remainder,
             train_budget=train_budget,
             train_budget_unit=train_budget_unit,
+            test_folds=test_folds,
+            test_fold=test_fold,
             metadata_digest=_file_digest(metadata),
         )
 
@@ -230,6 +276,8 @@ class SplitSpec:
                     ("train_budget", self.train_budget),
                     ("train_budget_unit", None if self.train_budget is None
                      else self.train_budget_unit),
+                    ("test_folds", self.test_folds),
+                    ("test_fold", self.test_fold),
                 )
                 if value is not None
             },
@@ -478,6 +526,8 @@ def assign_splits(
         raise ValueError("split.train_budget in hours needs example durations.")
     if spec.test_size is not None and spec.test_size_unit == "hours" and durations is None:
         raise ValueError("split.test_size in hours needs example durations.")
+    if spec.test_folds is not None and spec.test_size_unit == "hours" and durations is None:
+        raise ValueError("split.test_folds balanced in hours needs example durations.")
 
     def column_of(index: int, column: str) -> tuple[str, ...]:
         return metadata[keys[index]][column]
@@ -506,20 +556,35 @@ def assign_splits(
         else:
             remaining.append(index)
 
+    def test_sizes_of(indices: list[int]) -> list[float] | None:
+        """Sizes for the test target or fold balance; None counts examples."""
+        if spec.test_size_unit != "hours":
+            return None
+        # usable hours only: examples the length filter will drop count nothing
+        return [
+            0.0
+            if max_duration is not None and durations[index] > max_duration
+            else durations[index] / 3600.0
+            for index in indices
+        ]
+
     test_remainder: list[int] = []
-    if spec.test_size is None:
+    if spec.test_folds is not None:
+        groups = [column_of(index, test_group_column) for index in selected]
+        folds = _assign_folds(groups, spec.test_folds, seed, sizes=test_sizes_of(selected))
+        other_folds = []
+        for index, fold in zip(selected, folds):
+            if fold == spec.test_fold:
+                assignment["test"].append(index)
+            else:
+                other_folds.append(index)
+        # the other folds are ordinary data, the pool for dev and train
+        remaining = sorted(remaining + other_folds)
+    elif spec.test_size is None:
         assignment["test"] = selected
     else:
         groups = [column_of(index, test_group_column) for index in selected]
-        test_sizes = None
-        if spec.test_size_unit == "hours":
-            # usable hours only: examples the length filter will drop count nothing
-            test_sizes = [
-                0.0
-                if max_duration is not None and durations[index] > max_duration
-                else durations[index] / 3600.0
-                for index in selected
-            ]
+        test_sizes = test_sizes_of(selected)
         test_mask = _sample_groups(groups, spec.test_size, seed, sizes=test_sizes)
         for index, in_test in zip(selected, test_mask):
             if in_test:
@@ -653,6 +718,47 @@ def _fill_to_budget(
             keep[position] = True
             total += sizes[position]
     return keep
+
+
+def _assign_folds(
+    groups: list[tuple[str, ...]],
+    num_folds: int,
+    seed: int,
+    sizes: list[float] | None = None,
+) -> list[int]:
+    """Partition whole groups into folds of near-equal size.
+
+    Groups are shuffled with a seeded generator, then each goes to the fold
+    with the smallest total so far (the lowest-numbered on a tie). The order is
+    random, so which groups share a fold is random; the greedy placement keeps
+    fold totals within about one group of each other.
+
+    Args:
+        groups: Each example's group value.
+        num_folds: Number of folds.
+        seed: Shuffle seed.
+        sizes: Each example's size (e.g. hours); None counts every example as 1.
+
+    Returns:
+        Each example's fold, in `range(num_folds)`.
+    """
+    if sizes is None:
+        sizes = [1.0] * len(groups)
+
+    group_sizes: dict = {}
+    for group, size in zip(groups, sizes):
+        group_sizes[group] = group_sizes.get(group, 0.0) + size
+    ordered = sorted(group_sizes, key=str)
+    random.Random(seed).shuffle(ordered)
+
+    fold_totals = [0.0] * num_folds
+    fold_of_group = {}
+    for group in ordered:
+        fold = fold_totals.index(min(fold_totals))
+        fold_of_group[group] = fold
+        fold_totals[fold] += group_sizes[group]
+
+    return [fold_of_group[group] for group in groups]
 
 
 def _sample_groups(
