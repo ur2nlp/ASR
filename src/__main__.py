@@ -13,6 +13,7 @@ import sys
 
 import hydra
 from omegaconf import DictConfig, OmegaConf
+from transformers import AutoTokenizer
 from transformers.trainer_utils import get_last_checkpoint
 
 from src import focus, splits
@@ -41,7 +42,7 @@ from src.metrics import (
     preprocess_logits_for_metrics,
     utterance_error_counts,
 )
-from src.models import setup_model
+from src.models import load_trained_model, setup_model
 from src.processors import (
     ModelSpec,
     build_feature_extractor,
@@ -398,15 +399,16 @@ def _assign_splits(args: DictConfig, features, cache_dir: str) -> tuple[str, dic
     return split_root, assignment
 
 
-def _write_test_predictions(
+def _write_predictions(
     path: str,
     prediction_output,
-    test_dataset,
+    split_dataset,
     features,
     processor,
     spec: ModelSpec,
+    split_name: str = "test",
 ) -> None:
-    """Write one JSON record per test utterance.
+    """Write one JSON record per utterance of a split.
 
     Each record carries the utterance's audio basename (`example`, the key back
     to any metadata) and its row in the feature cache (`example_index`), the
@@ -420,10 +422,11 @@ def _write_test_predictions(
     Args:
         path: Output file (JSON Lines).
         prediction_output: The `PredictionOutput` from `trainer.predict`.
-        test_dataset: The test split it was computed on, in the same order.
+        split_dataset: The split it was computed on, in the same order.
         features: The feature cache, for the audio basenames.
         processor: The run's processor, for decoding.
         spec: The architecture's `ModelSpec`, for its decoding conventions.
+        split_name: The split's name, for the log line.
     """
     hypotheses, references = decode_predictions(
         prediction_output.predictions,
@@ -432,7 +435,7 @@ def _write_test_predictions(
         prediction_decode_kwargs=spec.prediction_decode_kwargs,
         label_decode_kwargs=spec.label_decode_kwargs,
     )
-    example_indices = test_dataset[EXAMPLE_INDEX_COLUMN]
+    example_indices = split_dataset[EXAMPLE_INDEX_COLUMN]
     audio_paths = features[AUDIO_PATH_COLUMN]
 
     with open(path, "w", encoding="utf-8") as predictions_file:
@@ -447,7 +450,110 @@ def _write_test_predictions(
                 **utterance_error_counts(reference, hypothesis),
             }
             predictions_file.write(json.dumps(record, ensure_ascii=False) + "\n")
-    print(f"Wrote {len(references)} test predictions to {path}", file=sys.stderr)
+    print(f"Wrote {len(references)} {split_name} predictions to {path}", file=sys.stderr)
+
+
+def _resolve_predict_checkpoint(args: DictConfig, output_dir: str) -> str:
+    """Return the checkpoint `predict_only` loads: `predict_checkpoint`, else the run's best.
+
+    The default works because the run directory is derived from the config: the
+    same overrides as the training run (including `experiment_id`) name the
+    same directory.
+
+    Raises:
+        FileNotFoundError: If the checkpoint directory does not exist.
+    """
+    checkpoint = args.get("predict_checkpoint") or os.path.join(output_dir, "best-checkpoint")
+    if not os.path.isdir(checkpoint):
+        raise FileNotFoundError(
+            f"predict_only=true found no checkpoint at {checkpoint}. Pass the training "
+            f"run's exact overrides (experiment_id included) so the run directory "
+            f"resolves the same, or set predict_checkpoint explicitly."
+        )
+    return checkpoint
+
+
+def _check_checkpoint_tokenizer(checkpoint: str, tokenizer) -> None:
+    """Fail unless the rebuilt tokenizer is the one the checkpoint was trained with.
+
+    Labels are encoded, and predictions decoded, with the tokenizer rebuilt from
+    the config (for FOCUS, the split's cached one). If the config does not match
+    the training run -- a different split, vocabulary or FOCUS setting -- token
+    ids would silently mean different strings.
+
+    Raises:
+        ValueError: If the vocabularies differ.
+    """
+    saved = AutoTokenizer.from_pretrained(checkpoint)
+    if saved.get_vocab() != tokenizer.get_vocab():
+        raise ValueError(
+            f"The tokenizer saved in {checkpoint} differs from the one this config "
+            f"builds ({len(saved.get_vocab())} vs {len(tokenizer.get_vocab())} entries). "
+            f"Use the training run's exact overrides (split, focus, model)."
+        )
+
+
+def _predict_from_checkpoint(
+    args: DictConfig,
+    spec: ModelSpec,
+    processor,
+    dataset,
+    features,
+    output_dir: str,
+) -> None:
+    """Predict `predict_splits` with a finished run's checkpoint, without training.
+
+    Writes `<split>_predictions.jsonl` and `<split>_results.json` into
+    `<run dir>/predict/`, never the run directory itself: predicting `test` again
+    must not overwrite the `test_results.json` training wrote, and no
+    `trainer_state.json` or `training_config.yaml` is saved, since those record
+    the training run.
+    """
+    split_names = list(args.get("predict_splits") or [])
+    missing = [name for name in split_names if name not in dataset]
+    if missing:
+        raise ValueError(
+            f"predict_splits names split(s) {missing} that this configuration does not "
+            f"have (splits: {list(dataset.keys())})."
+        )
+
+    checkpoint = _resolve_predict_checkpoint(args, output_dir)
+    _check_checkpoint_tokenizer(checkpoint, processor.tokenizer)
+    model = load_trained_model(args, checkpoint)
+    predict_dir = os.path.join(output_dir, "predict")
+    os.makedirs(predict_dir, exist_ok=True)
+
+    compute_metrics = make_compute_metrics(
+        processor,
+        prediction_decode_kwargs=spec.prediction_decode_kwargs,
+        label_decode_kwargs=spec.label_decode_kwargs,
+    )
+    trainer_kwargs = {}
+    if not spec.uses_generation:
+        trainer_kwargs["preprocess_logits_for_metrics"] = preprocess_logits_for_metrics
+    trainer = spec.trainer_class(
+        model=model,
+        # Trainer.save_metrics writes into args.output_dir
+        args=_build_training_arguments(args, spec, predict_dir),
+        data_collator=_build_data_collator(spec, processor, model),
+        compute_metrics=compute_metrics,
+        **trainer_kwargs,
+    )
+
+    for split_name in split_names:
+        prediction_output = trainer.predict(dataset[split_name], metric_key_prefix=split_name)
+        trainer.log_metrics(split_name, prediction_output.metrics)
+        trainer.save_metrics(split_name, prediction_output.metrics)
+        _write_predictions(
+            os.path.join(predict_dir, f"{split_name}_predictions.jsonl"),
+            prediction_output,
+            dataset[split_name],
+            features,
+            processor,
+            spec,
+            split_name=split_name,
+        )
+    print(f"Prediction complete with {checkpoint}", file=sys.stderr)
 
 
 def _validate_config(args: DictConfig, spec: ModelSpec) -> None:
@@ -486,6 +592,19 @@ def _validate_config(args: DictConfig, spec: ModelSpec) -> None:
             f"KenLM shallow fusion via pyctcdecode operates on per-frame CTC logits "
             f"and has no equivalent for an autoregressive decoder. Set lm.enabled=false."
         )
+
+    if args.get("predict_only", False):
+        if not args.get("predict_splits"):
+            raise ValueError(
+                "predict_only=true needs predict_splits, e.g. 'predict_splits=[dev]'."
+            )
+        # fresh_model would delete the run directory, checkpoint included, before
+        # there is anything to predict with
+        if args.get("fresh_model", False) or args.get("fresh_dataset", False):
+            raise ValueError(
+                "predict_only=true cannot be combined with fresh_model or fresh_dataset: "
+                "they delete the run directory or the split's tokenizer it needs."
+            )
 
     if args.training.get("group_by_length", False) and spec.fixed_length_features:
         print(
@@ -553,6 +672,11 @@ def main(args: DictConfig) -> None:
         max_label_length=args.dataset.get("max_label_length"),
     )
     print(f"Dataset splits: {dict(dataset.num_rows)}", file=sys.stderr)
+
+    # --- Predict-only: score a finished run's checkpoint, no training ---
+    if args.get("predict_only", False):
+        _predict_from_checkpoint(args, spec, processor, dataset, features, output_dir)
+        return
 
     # --- Stage 5: Setup model ---
     model = setup_model(args, processor, cache_dir=split_root)
@@ -638,7 +762,7 @@ def main(args: DictConfig) -> None:
         trainer.log(test_output.metrics)
         trainer.log_metrics("test", test_output.metrics)
         trainer.save_metrics("test", test_output.metrics)
-        _write_test_predictions(
+        _write_predictions(
             os.path.join(output_dir, "test_predictions.jsonl"),
             test_output,
             dataset["test"],
