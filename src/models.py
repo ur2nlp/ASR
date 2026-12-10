@@ -99,6 +99,34 @@ def setup_model(
     return model
 
 
+def load_trained_model(args: DictConfig, checkpoint_dir: str):
+    """Load a model this framework fine-tuned, for inference only.
+
+    The checkpoint already holds the fine-tuned weights and, for a FOCUS run,
+    its replaced vocabulary, so none of `setup_model`'s adaptation applies.
+    Generation is configured from `args` exactly as it was for training-time
+    evaluation, so predictions decode with the same language and task prefix.
+
+    Args:
+        args: Full Hydra config of the run that produced the checkpoint.
+        checkpoint_dir: A saved model directory, e.g. a run's `best-checkpoint`.
+
+    Returns:
+        The model, in eval mode.
+    """
+    spec = get_model_spec(args.model.type)
+    model = spec.model_class.from_pretrained(checkpoint_dir)
+    if spec.uses_generation:
+        _configure_generation(args, model, spec)
+    model.eval()
+    print(
+        f"Model loaded for prediction: {checkpoint_dir} "
+        f"(objective={spec.objective}, vocab_size={model.config.vocab_size})",
+        file=sys.stderr,
+    )
+    return model
+
+
 # ---------------------------------------------------------------------------
 # Objective-specific config overrides
 # ---------------------------------------------------------------------------

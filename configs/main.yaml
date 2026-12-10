@@ -57,6 +57,14 @@ resume_from_checkpoint: null
 # latest checkpoint in the output directory. Intended for preempt + re-queue
 # cluster workflows so a requeued job continues instead of restarting from step 0.
 preempt_resume: false
+# Predict instead of training: rebuild the run's splits and tokenizer from this
+# config, load `predict_checkpoint` (default: the run directory's best-checkpoint,
+# so pass the training run's exact overrides, experiment_id included) and write
+# `<split>_predictions.jsonl` / `<split>_results.json` for each of predict_splits
+# into `<run dir>/predict/`. E.g. `predict_only=true 'predict_splits=[dev]'`.
+predict_only: false
+predict_checkpoint: null
+predict_splits: []
 
 # Keep Hydra's per-run working directory (logs + resolved-config dump) out of the
 # way instead of littering the repo root with dated `outputs/YYYY-MM-DD/` folders.
