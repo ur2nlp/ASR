@@ -8,6 +8,7 @@ from omegaconf import OmegaConf
 from transformers import Wav2Vec2CTCTokenizer
 
 from src.__main__ import (
+    _build_training_arguments,
     _check_checkpoint_tokenizer,
     _predict_from_checkpoint,
     _resolve_predict_checkpoint,
@@ -92,6 +93,30 @@ class TestCheckpointTokenizer:
         rebuilt = _save_tokenizer(os.path.join(tmp_dir, "rebuilt"), "abd")
         with pytest.raises(ValueError, match="differs"):
             _check_checkpoint_tokenizer(checkpoint, rebuilt)
+
+
+class TestPredictionArguments:
+    """A predict-only Trainer has no eval set, which step-wise evaluation rejects."""
+
+    def _args(self):
+        training = OmegaConf.load(
+            os.path.join(os.path.dirname(__file__), "..", "configs", "training", "ctc-basic.yaml")
+        )
+        return OmegaConf.create({"training": training, "seed": 1})
+
+    def test_prediction_arguments_neither_evaluate_nor_save(self, tmp_dir):
+        arguments = _build_training_arguments(
+            self._args(), get_model_spec("wav2vec2"), tmp_dir, for_prediction=True
+        )
+        assert arguments.eval_strategy == "no"
+        assert arguments.save_strategy == "no"
+        assert not arguments.load_best_model_at_end
+
+    def test_training_arguments_keep_the_configured_schedule(self, tmp_dir):
+        args = self._args()
+        arguments = _build_training_arguments(args, get_model_spec("wav2vec2"), tmp_dir)
+        assert arguments.eval_strategy == args.training.eval_strategy
+        assert arguments.load_best_model_at_end == args.training.load_best_model_at_end
 
 
 class TestPredictSplits:
