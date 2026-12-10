@@ -122,6 +122,7 @@ def _build_training_arguments(
     spec: ModelSpec,
     output_dir: str,
     metric_for_best_model: str | None = None,
+    for_prediction: bool = False,
 ):
     """Construct TrainingArguments from config.
 
@@ -136,6 +137,9 @@ def _build_training_arguments(
             given. Used when external eval sets turn ``eval_dataset`` into a dict,
             which makes HuggingFace prefix each metric with its set name (so the
             dev metric becomes e.g. ``dev_wer`` rather than ``wer``).
+        for_prediction: Build arguments for a Trainer that only runs `predict`:
+            no periodic evaluation or saving, and no best-model reload, since
+            the Trainer has no eval set and must not write checkpoints.
     """
     training = args.training
     if metric_for_best_model is None:
@@ -151,6 +155,20 @@ def _build_training_arguments(
         )
         extra_kwargs["generation_num_beams"] = training.get("generation_num_beams", 1)
 
+    schedule = {
+        "eval_strategy": training.eval_strategy,
+        "eval_steps": training.get("eval_steps"),
+        "save_strategy": training.save_strategy,
+        "save_steps": training.get("save_steps"),
+        "load_best_model_at_end": training.load_best_model_at_end,
+    }
+    if for_prediction:
+        schedule = {
+            "eval_strategy": "no",
+            "save_strategy": "no",
+            "load_best_model_at_end": False,
+        }
+
     return spec.training_arguments_class(
         output_dir=output_dir,
         num_train_epochs=training.num_train_epochs,
@@ -163,12 +181,7 @@ def _build_training_arguments(
         weight_decay=training.weight_decay,
         max_grad_norm=training.max_grad_norm,
         max_steps=training.get("max_steps", -1),
-        eval_strategy=training.eval_strategy,
-        eval_steps=training.get("eval_steps"),
-        save_strategy=training.save_strategy,
-        save_steps=training.get("save_steps"),
         save_total_limit=training.save_total_limit,
-        load_best_model_at_end=training.load_best_model_at_end,
         metric_for_best_model=metric_for_best_model,
         greater_is_better=training.greater_is_better,
         logging_steps=training.logging_steps,
@@ -189,6 +202,7 @@ def _build_training_arguments(
         seed=args.seed,
         report_to="none",
         remove_unused_columns=False,
+        **schedule,
         **extra_kwargs,
     )
 
@@ -534,7 +548,7 @@ def _predict_from_checkpoint(
     trainer = spec.trainer_class(
         model=model,
         # Trainer.save_metrics writes into args.output_dir
-        args=_build_training_arguments(args, spec, predict_dir),
+        args=_build_training_arguments(args, spec, predict_dir, for_prediction=True),
         data_collator=_build_data_collator(spec, processor, model),
         compute_metrics=compute_metrics,
         **trainer_kwargs,
