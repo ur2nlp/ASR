@@ -266,6 +266,7 @@ def assemble_splits(
     sampling_rate: int,
     max_audio_length_seconds: float | None = None,
     max_label_length: int | None = None,
+    texts: list[str] | None = None,
 ) -> DatasetDict:
     """Combine cached features with this run's labels and select each split.
 
@@ -285,6 +286,13 @@ def assemble_splits(
             Needed for seq2seq decoders with a hard positional limit (Whisper:
             448), which otherwise fail with an index error deep in the forward
             pass.
+        texts: The normalized transcripts, one per example. When given,
+            examples whose transcript is empty after normalization are dropped
+            from every split: such a segment usually held only markup or
+            punctuation (`[inaudible]`, `...`) over audio that often has
+            speech, so training on it teaches the model to emit nothing, and an
+            empty reference contributes nothing to WER. The label cannot tell:
+            a seq2seq label of an empty text still holds its prefix tokens.
 
     Returns:
         A `DatasetDict` with `input_column`, `input_length`, `labels`,
@@ -317,8 +325,11 @@ def assemble_splits(
         kept = []
         too_long_audio = 0
         too_long_labels = 0
+        empty_texts = 0
         for index in indices:
-            if max_samples is not None and input_lengths[index] > max_samples:
+            if texts is not None and not texts[index].strip():
+                empty_texts += 1
+            elif max_samples is not None and input_lengths[index] > max_samples:
                 too_long_audio += 1
             elif max_label_length is not None and label_lengths[index] > max_label_length:
                 too_long_labels += 1
@@ -335,6 +346,12 @@ def assemble_splits(
             print(
                 f"Filtered {split_name}: removed {too_long_labels} examples "
                 f"with > {max_label_length} label tokens",
+                file=sys.stderr,
+            )
+        if empty_texts:
+            print(
+                f"Filtered {split_name}: removed {empty_texts} examples whose "
+                f"transcript is empty after normalization",
                 file=sys.stderr,
             )
         result[split_name] = with_labels.select(kept, keep_in_memory=True)
