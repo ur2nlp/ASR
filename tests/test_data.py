@@ -285,6 +285,28 @@ class TestFeatureCachePipeline:
         assert label_limit.num_rows == {"train": 2}
 
 
+    def test_empty_transcripts_are_dropped_from_every_split(
+        self, features, wav2vec2_processor
+    ):
+        # "..." normalizes to nothing, as markup-only segments do
+        texts = ["hello", "", "  "]
+        labels = encode_labels(texts, wav2vec2_processor.tokenizer, [0, 1, 2])
+        result = assemble_splits(
+            features, {"train": [0, 1], "test": [2]}, labels,
+            input_column="input_values", sampling_rate=16000, texts=texts,
+        )
+        assert result.num_rows == {"train": 1, "test": 0}
+        assert result["train"]["example_index"] == [0]
+
+    def test_empty_transcripts_kept_without_texts(self, features, wav2vec2_processor):
+        labels = encode_labels(["hello", "", ""], wav2vec2_processor.tokenizer, [0, 1, 2])
+        result = assemble_splits(
+            features, {"train": [0, 1, 2]}, labels,
+            input_column="input_values", sampling_rate=16000,
+        )
+        assert result.num_rows == {"train": 3}
+
+
 class TestLoadExternalEvalSets:
     def test_returns_dict_of_processed_sets(
         self, tmp_dir, preprocessing_config, wav2vec2_processor

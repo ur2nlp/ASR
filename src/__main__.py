@@ -684,6 +684,7 @@ def main(args: DictConfig) -> None:
         sampling_rate=args.audio.sampling_rate,
         max_audio_length_seconds=args.dataset.get("max_audio_length_seconds"),
         max_label_length=args.dataset.get("max_label_length"),
+        texts=texts,
     )
     print(f"Dataset splits: {dict(dataset.num_rows)}", file=sys.stderr)
 
