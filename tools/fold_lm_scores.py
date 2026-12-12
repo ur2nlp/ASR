@@ -227,7 +227,8 @@ def parse_args() -> argparse.Namespace:
         help="A fold's name, test_predictions.jsonl, assignment.csv and tokenizer directory",
     )
     parser.add_argument("--piece-order", type=int, default=4)
-    parser.add_argument("--char-order", type=int, default=7)
+    # the PyPI `kenlm` module is compiled with KENLM_MAX_ORDER=6 and cannot load a 7-gram
+    parser.add_argument("--char-order", type=int, default=6)
     parser.add_argument("--lmplz", default="lmplz", help="Path to KenLM's lmplz binary")
     parser.add_argument("--memory", default="4G", help="lmplz -S memory budget")
     parser.add_argument("--work-dir", default="outputs/fold_lms", help="Where ARPA files go")
