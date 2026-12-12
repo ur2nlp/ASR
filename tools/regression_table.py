@@ -14,6 +14,8 @@ that need nothing beyond files already on disk -- no audio processing and no lan
   transcriber, batch, date, chunk, and the recording's sample rate from the WAV headers.
 - **Exposure**: hours of the utterance's dyad and transcriber in the fold's training split,
   and the dyad's and session's total hours, so exposure can be separated from size.
+- **LM scores** (optional, `--lm-scores`): the per-fold n-gram scores from
+  `tools/fold_lm_scores.py`, joined by example.
 
 Training references come from the folds' test predictions themselves: the folds partition
 the corpus, so every training example of one fold is a test example of another. Examples a
@@ -228,6 +230,36 @@ def build_rows(
     return rows
 
 
+def join_columns(rows: list[dict], extra_rows: list[dict]) -> list[str]:
+    """Add another table's columns to `rows`, matched by `example`, in place.
+
+    Args:
+        rows: The regression rows.
+        extra_rows: Rows with an `example` key and further columns; a `fold` column, if
+            present, must agree with the regression row's.
+
+    Returns:
+        The added column names, in `extra_rows`' order.
+
+    Raises:
+        ValueError: If an example has no extra row, or the folds disagree.
+    """
+    extra_of = {row["example"]: row for row in extra_rows}
+    added = [column for column in extra_rows[0] if column not in ("example", "fold")]
+    for row in rows:
+        extra = extra_of.get(row["example"])
+        if extra is None:
+            raise ValueError(f"No extra row for {row['example']}")
+        if "fold" in extra and str(extra["fold"]) != str(row["fold"]):
+            raise ValueError(
+                f"{row['example']}: fold {extra['fold']} in the extra table, "
+                f"{row['fold']} in the regression table"
+            )
+        for column in added:
+            row[column] = extra[column]
+    return added
+
+
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -242,6 +274,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--metadata", default="data/zulu/metadata.csv")
     parser.add_argument("--headers", default="outputs/zulu_wav_headers.csv")
     parser.add_argument("--durations", default="outputs/zulu_v2_examples.csv")
+    parser.add_argument(
+        "--lm-scores",
+        default=None,
+        help="Optional CSV from tools/fold_lm_scores.py, joined by example",
+    )
     parser.add_argument("--output", default="outputs/regression/utterances.csv")
     return parser.parse_args()
 
@@ -260,10 +297,13 @@ def main() -> None:
     ]
 
     rows = build_rows(folds, metadata, sample_rates, durations)
+    columns = list(COLUMNS)
+    if args.lm_scores:
+        columns += join_columns(rows, read_csv_rows(args.lm_scores))
 
     os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
     with open(args.output, "w", newline="", encoding="utf-8") as output_file:
-        writer = csv.DictWriter(output_file, fieldnames=COLUMNS)
+        writer = csv.DictWriter(output_file, fieldnames=columns)
         writer.writeheader()
         writer.writerows(rows)
     print(f"Wrote {len(rows)} rows to {args.output}", file=sys.stderr)
