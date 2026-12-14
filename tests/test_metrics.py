@@ -82,3 +82,42 @@ class TestDecodePredictions:
         assert references == ["hello"]
         assert hypotheses == ["helo"]
         assert (labels == labels_before).all()
+
+    def test_keeps_space_before_quoted_word(self, tmp_dir):
+        """A quote after a space must not be fused onto the previous word.
+
+        HF's `clean_up_tokenization_spaces` turns ` 's` into `'s`, which would
+        score `uthi 'singa'` as one word. Contractions have no space to remove
+        and must decode unchanged either way. A tokenizer built from a vocab
+        file defaults to no cleanup (transformers 4.57); Whisper's pretrained
+        config turns it on.
+        """
+        import json
+        import os
+
+        from src.vocab import create_ctc_tokenizer
+
+        vocab = {"[PAD]": 0, "[UNK]": 1, "|": 2}
+        for character in sorted(set("uthi'singa can't you're")):
+            if character != " ":
+                vocab[character] = len(vocab)
+        path = os.path.join(tmp_dir, "quote_vocab.json")
+        with open(path, "w") as f:
+            json.dump(vocab, f)
+        tokenizer = create_ctc_tokenizer(path)
+        # enable the cleanup as Whisper's pretrained tokenizer_config does, so
+        # the explicit decode kwarg is what keeps the space
+        tokenizer.clean_up_tokenization_spaces = True
+
+        class Processor:
+            pass
+
+        processor = Processor()
+        processor.tokenizer = tokenizer
+        texts = ["uthi 'singa' can't", "you're 'na"]
+        label_ids = [tokenizer(text).input_ids for text in texts]
+        width = max(len(ids) for ids in label_ids)
+        labels = np.array([ids + [-100] * (width - len(ids)) for ids in label_ids])
+
+        _, references = decode_predictions(labels, labels, processor)
+        assert references == texts

@@ -112,7 +112,9 @@ def main():
             else:
                 pred_ids = logits.argmax(dim=-1)
                 transcription = processor.tokenizer.batch_decode(
-                    pred_ids, group_tokens=True
+                    pred_ids,
+                    group_tokens=True,
+                    clean_up_tokenization_spaces=False,
                 )[0]
 
             result = {

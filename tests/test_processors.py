@@ -75,13 +75,19 @@ class TestObjectiveConsistency:
 
     def test_ctc_decode_kwargs_collapse_predictions_only(self):
         spec = get_model_spec("wav2vec2")
-        assert spec.prediction_decode_kwargs == {"group_tokens": True}
-        assert spec.label_decode_kwargs == {"group_tokens": False}
+        assert spec.prediction_decode_kwargs["group_tokens"] is True
+        assert spec.label_decode_kwargs["group_tokens"] is False
 
     def test_seq2seq_decode_kwargs_strip_special_tokens(self):
         spec = get_model_spec("whisper")
-        assert spec.prediction_decode_kwargs == {"skip_special_tokens": True}
-        assert spec.label_decode_kwargs == {"skip_special_tokens": True}
+        assert spec.prediction_decode_kwargs["skip_special_tokens"] is True
+        assert spec.label_decode_kwargs["skip_special_tokens"] is True
+
+    def test_no_spec_cleans_up_tokenization_spaces(self):
+        """HF's cleanup fuses quoted words (`uthi 'singa'`) onto the word before."""
+        for name, spec in MODEL_SPECS.items():
+            assert spec.prediction_decode_kwargs["clean_up_tokenization_spaces"] is False, name
+            assert spec.label_decode_kwargs["clean_up_tokenization_spaces"] is False, name
 
 
 class TestSetupTokenizer:
