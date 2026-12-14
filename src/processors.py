@@ -91,6 +91,11 @@ class ModelSpec:
         prediction_decode_kwargs: Extra kwargs for decoding predicted IDs into
             strings during metric computation.
         label_decode_kwargs: Extra kwargs for decoding reference label IDs.
+            Both carry `clean_up_tokenization_spaces=False`: HF's cleanup is an
+            English heuristic that deletes the space before `'s`, `'m`, `'re`,
+            ... and so fuses a quoted word onto the word before it
+            (`uthi 'singa'` -> `uthi'singa'`). These tokenizers keep the source
+            spacing, so the cleanup has nothing legitimate to undo.
     """
 
     model_class: type
@@ -111,10 +116,10 @@ class ModelSpec:
     supports_lm_decoding: bool = True
     uses_generation: bool = False
     prediction_decode_kwargs: dict = field(
-        default_factory=lambda: {"group_tokens": True}
+        default_factory=lambda: {"group_tokens": True, "clean_up_tokenization_spaces": False}
     )
     label_decode_kwargs: dict = field(
-        default_factory=lambda: {"group_tokens": False}
+        default_factory=lambda: {"group_tokens": False, "clean_up_tokenization_spaces": False}
     )
 
 
@@ -176,8 +181,14 @@ MODEL_SPECS: dict[str, ModelSpec] = {
         fixed_length_features=True,
         supports_lm_decoding=False,
         uses_generation=True,
-        prediction_decode_kwargs={"skip_special_tokens": True},
-        label_decode_kwargs={"skip_special_tokens": True},
+        prediction_decode_kwargs={
+            "skip_special_tokens": True,
+            "clean_up_tokenization_spaces": False,
+        },
+        label_decode_kwargs={
+            "skip_special_tokens": True,
+            "clean_up_tokenization_spaces": False,
+        },
     ),
 }
 

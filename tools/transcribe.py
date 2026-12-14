@@ -139,7 +139,11 @@ class Transcriber:
             return predictions[0]
 
         predicted_ids = logits.argmax(dim=-1)
-        return self.processor.tokenizer.batch_decode(predicted_ids, group_tokens=True)[0]
+        return self.processor.tokenizer.batch_decode(
+            predicted_ids,
+            group_tokens=True,
+            clean_up_tokenization_spaces=False,
+        )[0]
 
     def describe_config(self) -> str:
         """Return a short human-readable summary of the decoding config."""

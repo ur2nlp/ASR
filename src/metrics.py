@@ -9,7 +9,9 @@ The two objectives decode differently. CTC predictions are per-frame token IDs
 that must be collapsed across repeats and blanks (`group_tokens=True`), while
 references are already one ID per character (`group_tokens=False`). Seq2seq
 predictions and references are both subword sequences wrapped in special
-tokens, which are stripped from each (`skip_special_tokens=True`). The caller
+tokens, which are stripped from each (`skip_special_tokens=True`). Neither
+applies HF's `clean_up_tokenization_spaces`, which would fuse quoted words onto
+the preceding word (see `ModelSpec.label_decode_kwargs`). The caller
 supplies these kwargs from the ModelSpec rather than this module branching on
 model type.
 """
@@ -21,8 +23,8 @@ import torch
 
 # Default decoding conventions, preserved for CTC callers that do not pass
 # explicit kwargs.
-DEFAULT_PREDICTION_DECODE_KWARGS = {"group_tokens": True}
-DEFAULT_LABEL_DECODE_KWARGS = {"group_tokens": False}
+DEFAULT_PREDICTION_DECODE_KWARGS = {"group_tokens": True, "clean_up_tokenization_spaces": False}
+DEFAULT_LABEL_DECODE_KWARGS = {"group_tokens": False, "clean_up_tokenization_spaces": False}
 
 
 def make_compute_metrics(
