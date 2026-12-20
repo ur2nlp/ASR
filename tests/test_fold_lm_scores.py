@@ -7,6 +7,7 @@ import pytest
 from tools.fold_lm_scores import (
     WORD_BOUNDARY,
     bits_per_unit,
+    score,
     to_characters,
     to_pieces,
     training_references,
@@ -56,6 +57,24 @@ class TestBitsPerUnit:
 
     def test_zero_units_gives_blank(self):
         assert bits_per_unit(-1.0, 0) == ""
+
+
+class FakeModel:
+    """Stand in for `kenlm.Model.full_scores`: one fixed score per token, then `</s>`."""
+
+    def full_scores(self, line, bos=True, eos=True):
+        assert bos and eos
+        for token in line.split():
+            yield (-1.0, 2, token == "zz")
+        yield (-3.0, 2, False)
+
+
+class TestScore:
+    def test_keeps_end_of_sentence_apart(self):
+        tokens_log10, eos_log10, unknown = score(FakeModel(), "a b zz")
+        assert tokens_log10 == pytest.approx(-3.0)
+        assert eos_log10 == pytest.approx(-3.0)
+        assert unknown == 1
 
 
 class TestJoinColumns:

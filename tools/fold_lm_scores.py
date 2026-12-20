@@ -17,8 +17,11 @@ examples are other folds' test examples.
 
 A sentence's log-probability depends on how finely it is cut, so per-token perplexity is not
 comparable between the two units. The scores are therefore normalized by the reference's
-characters (bits per character, spaces included) and by its words (bits per word); both
-include the end-of-sentence prediction.
+characters (bits per character, spaces included) and by its words (bits per word). Both
+leave out the end-of-sentence prediction: that one fixed-cost term would otherwise dominate the
+rate of a short utterance (it made bits per character fall with duration, rho -0.22). The
+`*_log10prob` columns keep the whole sentence, `</s>` included, and `*_eos_log10prob` is the
+`</s>` term alone, so the two can be recombined.
 
 Run where KenLM's `lmplz` is installed (circ: `~/bin/lmplz`, see workflows.md). It needs the
 `kenlm` Python module and, for the piece models, `transformers`.
@@ -50,10 +53,12 @@ COLUMNS = [
     "piece_tokens",
     "piece_unk",
     "piece_log10prob",
+    "piece_eos_log10prob",
     "piece_bits_per_char",
     "piece_bits_per_word",
     "char_unk",
     "char_log10prob",
+    "char_eos_log10prob",
     "char_bits_per_char",
     "char_bits_per_word",
 ]
@@ -148,14 +153,27 @@ def estimate_lm(
     os.remove(text_path)
 
 
-def score(model, line: str) -> tuple[float, int]:
-    """Return a token line's log10 probability (with `<s>` and `</s>`) and its unknown count."""
-    total = 0.0
+def score(model, line: str) -> tuple[float, float, int]:
+    """Score a token line, conditioned on `<s>`, with its `</s>` term kept apart.
+
+    Args:
+        model: A `kenlm.Model`.
+        line: Space-separated tokens.
+
+    Returns:
+        A tuple of (log10 probability of the tokens, log10 probability of `</s>` after them,
+        number of unknown tokens).
+    """
+    # full_scores yields one entry per token, then one for </s>
+    scores = list(model.full_scores(line, bos=True, eos=True))
+    token_scores = scores[:-1]
+    eos_log10_probability = scores[-1][0]
+    tokens_log10_probability = 0.0
     unknown = 0
-    for log10_probability, _, is_oov in model.full_scores(line, bos=True, eos=True):
-        total += log10_probability
+    for log10_probability, _, is_oov in token_scores:
+        tokens_log10_probability += log10_probability
         unknown += int(is_oov)
-    return total, unknown
+    return tokens_log10_probability, eos_log10_probability, unknown
 
 
 def score_fold(
@@ -196,19 +214,21 @@ def score_fold(
             rows.append({**row, **{column: "" for column in COLUMNS[2:]}})
             continue
         pieces = to_pieces(reference, tokenizer)
-        piece_log10, piece_unknown = score(piece_model, pieces)
-        char_log10, char_unknown = score(char_model, to_characters(reference))
+        piece_log10, piece_eos_log10, piece_unknown = score(piece_model, pieces)
+        char_log10, char_eos_log10, char_unknown = score(char_model, to_characters(reference))
         characters = len(reference)
         words = len(reference.split())
         rows.append({
             **row,
             "piece_tokens": len(pieces.split()),
             "piece_unk": piece_unknown,
-            "piece_log10prob": round(piece_log10, 4),
+            "piece_log10prob": round(piece_log10 + piece_eos_log10, 4),
+            "piece_eos_log10prob": round(piece_eos_log10, 4),
             "piece_bits_per_char": bits_per_unit(piece_log10, characters),
             "piece_bits_per_word": bits_per_unit(piece_log10, words),
             "char_unk": char_unknown,
-            "char_log10prob": round(char_log10, 4),
+            "char_log10prob": round(char_log10 + char_eos_log10, 4),
+            "char_eos_log10prob": round(char_eos_log10, 4),
             "char_bits_per_char": bits_per_unit(char_log10, characters),
             "char_bits_per_word": bits_per_unit(char_log10, words),
         })
