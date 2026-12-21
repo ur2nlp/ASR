@@ -62,15 +62,15 @@ ANNOTATION = re.compile(r"\([^)]*\)|<[^>]*>|\[[^\]]*\]")
 WHITESPACE = re.compile(r"\s+")
 
 
-def parse_segments(transcript_path: str) -> list[tuple[float, float, str]]:
-    """Parse a timestamped transcript into (start, end, text) spans.
+def parse_spans(transcript_path: str) -> list[tuple[float, float, str]]:
+    """Parse a timestamped transcript into every (start, end, text) span, silence included.
 
     Args:
         transcript_path: Path to the timestamped transcript file.
 
     Returns:
-        A list of spans, each a (start_seconds, end_seconds, raw_text) tuple in
-        file order. ``<no-speech>`` and empty spans are excluded.
+        A list of spans, each a (start_seconds, end_seconds, raw_text) tuple in file order.
+        ``<no-speech>`` and empty spans are kept; see `parse_segments` for speech only.
     """
     times: list[float] = []
     contents: list[str] = []
@@ -91,12 +91,30 @@ def parse_segments(transcript_path: str) -> list[tuple[float, float, str]]:
     if times:
         contents.append(" ".join(current).strip())
 
-    segments: list[tuple[float, float, str]] = []
+    spans: list[tuple[float, float, str]] = []
     for index in range(len(times) - 1):
-        start = times[index]
-        end = times[index + 1]
-        text = contents[index]
-        if not text or text.lower() == "<no-speech>":
+        spans.append((times[index], times[index + 1], contents[index]))
+    return spans
+
+
+def is_no_speech(text: str) -> bool:
+    """Return whether a span's raw text marks it as silence."""
+    return text.lower() == "<no-speech>"
+
+
+def parse_segments(transcript_path: str) -> list[tuple[float, float, str]]:
+    """Parse a timestamped transcript into its speech (start, end, text) spans.
+
+    Args:
+        transcript_path: Path to the timestamped transcript file.
+
+    Returns:
+        A list of spans, each a (start_seconds, end_seconds, raw_text) tuple in
+        file order. ``<no-speech>`` and empty spans are excluded.
+    """
+    segments: list[tuple[float, float, str]] = []
+    for start, end, text in parse_spans(transcript_path):
+        if not text or is_no_speech(text):
             continue
         segments.append((start, end, text))
     return segments
