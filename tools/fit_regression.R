@@ -1,0 +1,191 @@
+# Fit a negative binomial GLMM of per-utterance errors, offset by reference length.
+#
+# errors_i ~ NB2(mu_i, theta), log(mu_i) = log(ref_words_i) + z_i, so exp(z_i) is the expected
+# errors per reference word (expected WER) and exp(coefficient) a rate ratio on it. The offset
+# is added here, never in the spec, so no model can leave it out.
+#
+# Inputs: the frame from tools/regression_frame.py and a YAML spec:
+#   name: nb_example
+#   formula: errors ~ exposure_within + exposure_between + transcriber + (1 | dyad/session)
+#   lrt_terms: [transcriber, exposure_within]   # likelihood-ratio test per term (optional)
+#   factors: [transcriber, sample_rate]         # columns read as factors (optional; default
+#                                               # DEFAULT_FACTORS)
+#   reference_levels: {transcriber: a5761223}   # optional baseline levels
+#   drop_missing: [floor_snr_db]                # drop rows blank in these columns (optional)
+#
+# Outputs, in --output-dir: coefficients.csv (Wald estimates, rate ratios, 95% CIs),
+# random_effects.csv, lrt.csv, summary.json (fit statistics, convergence, DHARMa tests),
+# dharma.png and model.rds. Run in the asr-r env (environment-r.yml):
+#   Rscript tools/fit_regression.R --frame outputs/regression/frame.csv \
+#     --spec configs/regression/<spec>.yaml --output-dir outputs/regression/fits/<spec>
+
+suppressPackageStartupMessages({
+  library(glmmTMB)
+  library(DHARMa)
+  library(yaml)
+  library(jsonlite)
+})
+
+DEFAULT_FACTORS <- c(
+  "fold", "session", "dyad", "recording", "transcriber", "batch", "sample_rate",
+  "bandwidth_class", "is_long_span_piece"
+)
+SEED <- 1
+DHARMA_SIMULATIONS <- 250
+
+parse_args <- function(argv) {
+  # read --key value pairs into a named list
+  args <- list()
+  index <- 1
+  while (index <= length(argv)) {
+    key <- sub("^--", "", argv[index])
+    args[[gsub("-", "_", key)]] <- argv[index + 1]
+    index <- index + 2
+  }
+  for (required in c("frame", "spec", "output_dir")) {
+    if (is.null(args[[required]])) stop("missing --", gsub("_", "-", required))
+  }
+  args
+}
+
+read_frame <- function(path, spec) {
+  frame <- read.csv(path, stringsAsFactors = FALSE, na.strings = c(""))
+  factors <- if (is.null(spec$factors)) DEFAULT_FACTORS else unlist(spec$factors)
+  for (column in intersect(factors, names(frame))) {
+    frame[[column]] <- factor(frame[[column]])
+  }
+  for (column in names(spec$reference_levels)) {
+    frame[[column]] <- relevel(frame[[column]], ref = spec$reference_levels[[column]])
+  }
+  for (column in unlist(spec$drop_missing)) {
+    before <- nrow(frame)
+    frame <- frame[!is.na(frame[[column]]), ]
+    message(sprintf("drop_missing %s: %d rows dropped", column, before - nrow(frame)))
+  }
+  frame
+}
+
+with_offset <- function(formula_text) {
+  # add the length offset to the spec's formula
+  formula <- as.formula(formula_text)
+  if (any(grepl("offset", deparse(formula)))) stop("the spec formula must not set an offset")
+  update(formula, . ~ . + offset(log(ref_words)))
+}
+
+coefficient_table <- function(fit) {
+  table <- summary(fit)$coefficients$cond
+  estimate <- table[, "Estimate"]
+  standard_error <- table[, "Std. Error"]
+  data.frame(
+    term = rownames(table),
+    estimate = estimate,
+    std_error = standard_error,
+    z = table[, "z value"],
+    p = table[, "Pr(>|z|)"],
+    rate_ratio = exp(estimate),
+    rate_ratio_lower = exp(estimate - qnorm(0.975) * standard_error),
+    rate_ratio_upper = exp(estimate + qnorm(0.975) * standard_error),
+    row.names = NULL
+  )
+}
+
+random_effect_table <- function(fit) {
+  rows <- list()
+  for (group in names(VarCorr(fit)$cond)) {
+    standard_deviations <- attr(VarCorr(fit)$cond[[group]], "stddev")
+    rows[[group]] <- data.frame(
+      group = group,
+      term = names(standard_deviations),
+      sd = unname(standard_deviations)
+    )
+  }
+  do.call(rbind, rows)
+}
+
+likelihood_ratio_tests <- function(fit, formula, frame, terms) {
+  # refit without each term (all of a factor's levels at once) and compare; refit explicitly
+  # rather than with update(), which re-evaluates the original call outside this function
+  rows <- list()
+  for (term in terms) {
+    reduced_formula <- update(formula, as.formula(paste(". ~ . -", term)))
+    reduced <- glmmTMB(reduced_formula, data = frame, family = nbinom2)
+    comparison <- anova(reduced, fit)
+    rows[[term]] <- data.frame(
+      term = term,
+      df = comparison$`Chi Df`[2],
+      chisq = comparison$Chisq[2],
+      p = comparison$`Pr(>Chisq)`[2]
+    )
+  }
+  if (length(rows) == 0) {
+    return(data.frame(term = character(), df = numeric(), chisq = numeric(), p = numeric()))
+  }
+  do.call(rbind, rows)
+}
+
+dharma_checks <- function(fit, output_dir) {
+  # simulated-residual diagnostics (conditional on the fitted random effects, DHARMa >= 0.5)
+  set.seed(SEED)
+  residuals <- simulateResiduals(fit, n = DHARMA_SIMULATIONS)
+  png(file.path(output_dir, "dharma.png"), width = 1400, height = 700)
+  plot(residuals)
+  dev.off()
+  uniformity <- testUniformity(residuals, plot = FALSE)
+  dispersion <- testDispersion(residuals, plot = FALSE)
+  zeros <- testZeroInflation(residuals, plot = FALSE)
+  outliers <- testOutliers(residuals, plot = FALSE, type = "bootstrap")
+  list(
+    uniformity_ks_p = unname(uniformity$p.value),
+    dispersion_ratio = unname(dispersion$statistic),
+    dispersion_p = unname(dispersion$p.value),
+    zero_inflation_ratio = unname(zeros$statistic),
+    zero_inflation_p = unname(zeros$p.value),
+    # two-sided: compare the frequencies to see whether there are too many or too few
+    outliers_p = unname(outliers$p.value),
+    outlier_frequency = unname(outliers$estimate),
+    outlier_frequency_expected = as.numeric(sub(".*expected: ([0-9.e-]+).*", "\\1",
+                                               names(outliers$estimate)))
+  )
+}
+
+main <- function() {
+  args <- parse_args(commandArgs(trailingOnly = TRUE))
+  spec <- yaml::read_yaml(args$spec)
+  dir.create(args$output_dir, recursive = TRUE, showWarnings = FALSE)
+  frame <- read_frame(args$frame, spec)
+  formula <- with_offset(spec$formula)
+  message("fitting ", deparse1(formula), " on ", nrow(frame), " rows")
+
+  started <- Sys.time()
+  fit <- glmmTMB(formula, data = frame, family = nbinom2)
+  fit_seconds <- as.numeric(difftime(Sys.time(), started, units = "secs"))
+
+  write.csv(coefficient_table(fit), file.path(args$output_dir, "coefficients.csv"),
+            row.names = FALSE)
+  write.csv(random_effect_table(fit), file.path(args$output_dir, "random_effects.csv"),
+            row.names = FALSE)
+  write.csv(likelihood_ratio_tests(fit, formula, frame, unlist(spec$lrt_terms)),
+            file.path(args$output_dir, "lrt.csv"), row.names = FALSE)
+
+  summary_record <- list(
+    name = spec$name,
+    formula = deparse1(formula),
+    family = "nbinom2",
+    rows = nrow(frame),
+    log_likelihood = as.numeric(logLik(fit)),
+    aic = AIC(fit),
+    bic = BIC(fit),
+    theta = sigma(fit),
+    converged = fit$fit$convergence == 0,
+    positive_definite_hessian = fit$sdr$pdHess,
+    fit_seconds = fit_seconds,
+    glmmtmb_version = as.character(packageVersion("glmmTMB")),
+    dharma = dharma_checks(fit, args$output_dir)
+  )
+  write_json(summary_record, file.path(args$output_dir, "summary.json"),
+             auto_unbox = TRUE, pretty = TRUE, digits = NA)
+  saveRDS(fit, file.path(args$output_dir, "model.rds"))
+  message("wrote ", args$output_dir)
+}
+
+main()

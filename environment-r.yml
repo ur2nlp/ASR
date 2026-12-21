@@ -1,0 +1,18 @@
+# R environment for the per-utterance WER regression (tools/fit_regression.R).
+# Separate from environment.yml: only the model fitting runs in R; the analysis frame is
+# built in Python (tools/regression_frame.py, asr env).
+#   conda env create -f environment-r.yml
+name: asr-r
+channels:
+  - conda-forge
+dependencies:
+  - r-base>=4.3
+  - r-glmmtmb=1.1.14
+  # Pinned: conda-forge's glmmTMB 1.1.14 was built against TMB 1.9.19 and warns of a
+  # version mismatch (glmmTMB ?reinstalling) under the newer TMB conda would otherwise pick
+  - r-tmb=1.9.19
+  - r-dharma
+  - r-yaml
+  - r-jsonlite
+  # DHARMa's residual plot needs it; conda-forge r-base omits the "Recommended" packages
+  - r-kernsmooth

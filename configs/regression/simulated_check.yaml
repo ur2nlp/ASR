@@ -1,0 +1,5 @@
+# Pipeline check: fit errors simulated by `tools/regression_frame.py --simulate`, whose true
+# parameters (SIMULATION_TRUTH) the fit should recover. Not a model of the real outcome.
+name: simulated_check
+formula: errors ~ exposure_within + exposure_between + z_speech_rate_wps + (1 | dyad/session)
+lrt_terms: [exposure_within]

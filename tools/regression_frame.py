@@ -1,0 +1,279 @@
+"""Build the analysis frame for the per-utterance WER regression from the utterance table.
+
+Reads `tools/regression_table.py`'s output and writes the frame `tools/fit_regression.R` fits:
+the outcome (`errors`) and offset (`ref_words`), the grouping and factor columns, and these
+derived predictors:
+
+- **Dyad exposure, within/between** (Mundlak decomposition): `exposure_between` is the dyad's
+  mean `dyad_train_hours` over its utterances, centered at the utterance-weighted grand mean;
+  `exposure_within` is the fold's deviation from that dyad mean. Within a dyad, exposure
+  varies only through which of its sessions were randomly held out, so the within coefficient
+  is the exposure effect; the between coefficient also carries whatever makes some dyads
+  heavily recorded.
+- **Standardized utterance covariates**: `z_<column>` = (value - mean) / sd over the frame, for
+  `STANDARDIZED_COLUMNS`. The means and sds go to a JSON sidecar for back-transforming.
+- **Bandwidth class** (optional, `--bandwidth`): the session's median 60 dB rolloff
+  (`tools/recording_bandwidth.py`) binned at `BANDWIDTH_CLASS_EDGES_HZ`; per session because
+  the per-recording measure depends on content.
+- **SNR** (optional, `--snr`): `floor_snr_db` from `tools/snr_estimates.py` (blank where the
+  session has no noise floor).
+
+Rows with no reference words are dropped (the offset would be log 0).
+
+`--simulate` replaces `errors` with draws from a negative binomial with known parameters
+(`SIMULATION_TRUTH`, written to a JSON sidecar), to check that the fitting pipeline recovers
+them without fitting the real outcome.
+
+Usage:
+    python -m tools.regression_frame --table outputs/regression/utterances.csv \\
+        --bandwidth outputs/regression/recording_bandwidth.csv \\
+        --snr outputs/regression/snr_session.csv --output outputs/regression/frame.csv
+"""
+
+import argparse
+import csv
+import json
+import math
+import os
+import statistics
+import sys
+from collections import defaultdict
+
+import numpy as np
+
+from tools.regression_table import read_csv_rows
+
+KEPT_COLUMNS = [
+    "example",
+    "fold",
+    "session",
+    "dyad",
+    "recording",
+    "transcriber",
+    "batch",
+    "sample_rate",
+    "errors",
+    "substitutions",
+    "deletions",
+    "insertions",
+    "ref_words",
+    "dyad_train_hours",
+    "is_long_span_piece",
+]
+
+STANDARDIZED_COLUMNS = [
+    "duration_s",
+    "speech_rate_wps",
+    "oov_rate",
+    "piece_bits_per_char",
+    "char_bits_per_char",
+]
+
+BANDWIDTH_CLASS_EDGES_HZ = [(8500.0, "bw7k"), (13000.0, "bw10k"), (math.inf, "bw16k")]
+
+SIMULATION_TRUTH = {
+    "intercept": math.log(0.5),
+    "exposure_within": -0.1,
+    "z_speech_rate_wps": 0.15,
+    "dyad_sd": 0.3,
+    "session_sd": 0.2,
+    "theta": 3.0,
+}
+
+
+def add_exposure_split(rows: list[dict]) -> None:
+    """Add `exposure_between` and `exposure_within` to every row, in place.
+
+    Args:
+        rows: Frame rows with `dyad` and numeric `dyad_train_hours`.
+    """
+    hours_of_dyad: dict[str, list[float]] = defaultdict(list)
+    for row in rows:
+        hours_of_dyad[row["dyad"]].append(row["dyad_train_hours"])
+    dyad_mean = {dyad: statistics.fmean(hours) for dyad, hours in hours_of_dyad.items()}
+    grand_mean = statistics.fmean(row["dyad_train_hours"] for row in rows)
+    for row in rows:
+        row["exposure_between"] = dyad_mean[row["dyad"]] - grand_mean
+        row["exposure_within"] = row["dyad_train_hours"] - dyad_mean[row["dyad"]]
+
+
+def standardize(rows: list[dict], columns: list[str]) -> dict[str, dict[str, float]]:
+    """Add a `z_<column>` z-score for each column, in place.
+
+    Args:
+        rows: Frame rows with numeric values in `columns`.
+        columns: Columns to standardize.
+
+    Returns:
+        Each column's mean and sd, for back-transforming coefficients.
+    """
+    scales = {}
+    for column in columns:
+        values = [row[column] for row in rows]
+        mean = statistics.fmean(values)
+        sd = statistics.stdev(values)
+        if sd == 0.0:
+            raise ValueError(f"{column} is constant over the frame; it cannot be standardized")
+        scales[column] = {"mean": mean, "sd": sd}
+        for row in rows:
+            row[f"z_{column}"] = (row[column] - mean) / sd
+    return scales
+
+
+def bandwidth_class(rolloff_hz: float) -> str:
+    """Bin a 60 dB rolloff frequency into a bandwidth class."""
+    for edge, label in BANDWIDTH_CLASS_EDGES_HZ:
+        if rolloff_hz <= edge:
+            return label
+    raise ValueError(f"Unbinnable rolloff {rolloff_hz}")
+
+
+def session_bandwidth_classes(
+    bandwidth_rows: list[dict],
+    session_of: dict[str, str],
+) -> dict[str, str]:
+    """Return each session's bandwidth class from its recordings' median 60 dB rolloff.
+
+    Args:
+        bandwidth_rows: `tools/recording_bandwidth.py` rows.
+        session_of: Recording id to session.
+
+    Returns:
+        Session to bandwidth class, for every session with a measured recording.
+    """
+    rolloffs: dict[str, list[float]] = defaultdict(list)
+    for row in bandwidth_rows:
+        session = session_of.get(row["recording"])
+        if session is not None:
+            rolloffs[session].append(float(row["rolloff_60db_hz"]))
+    classes = {}
+    for session, values in rolloffs.items():
+        classes[session] = bandwidth_class(statistics.median(values))
+    return classes
+
+
+def simulate_errors(rows: list[dict], seed: int) -> None:
+    """Replace `errors` with negative binomial draws from `SIMULATION_TRUTH`, in place.
+
+    log mu = log(ref_words) + intercept + effects + dyad and session random intercepts; the
+    count is Poisson(mu * gamma) with gamma ~ Gamma(theta, 1 / theta), i.e. NB2 with variance
+    mu + mu^2 / theta.
+
+    Args:
+        rows: Frame rows with the predictors `SIMULATION_TRUTH` names, after standardizing.
+        seed: Random seed.
+    """
+    generator = np.random.default_rng(seed)
+    truth = SIMULATION_TRUTH
+    dyad_effect = {
+        dyad: generator.normal(0.0, truth["dyad_sd"])
+        for dyad in sorted({row["dyad"] for row in rows})
+    }
+    session_effect = {
+        session: generator.normal(0.0, truth["session_sd"])
+        for session in sorted({row["session"] for row in rows})
+    }
+    for row in rows:
+        linear = (
+            truth["intercept"]
+            + truth["exposure_within"] * row["exposure_within"]
+            + truth["z_speech_rate_wps"] * row["z_speech_rate_wps"]
+            + dyad_effect[row["dyad"]]
+            + session_effect[row["session"]]
+        )
+        mean = row["ref_words"] * math.exp(linear)
+        multiplier = generator.gamma(truth["theta"], 1.0 / truth["theta"])
+        row["errors"] = int(generator.poisson(mean * multiplier))
+
+
+def build_frame(
+    table_rows: list[dict],
+    bandwidth_rows: list[dict] | None = None,
+    snr_rows: list[dict] | None = None,
+) -> tuple[list[dict], dict[str, dict[str, float]]]:
+    """Build the analysis frame from utterance-table rows.
+
+    Args:
+        table_rows: `tools/regression_table.py` rows (strings, as read from CSV).
+        bandwidth_rows: Optional `tools/recording_bandwidth.py` rows.
+        snr_rows: Optional `tools/snr_estimates.py` rows.
+
+    Returns:
+        The frame rows and the standardization scales.
+    """
+    rows = []
+    for table_row in table_rows:
+        if int(table_row["ref_words"]) == 0:
+            continue
+        row = {column: table_row[column] for column in KEPT_COLUMNS}
+        for column in ("errors", "substitutions", "deletions", "insertions", "ref_words"):
+            row[column] = int(row[column])
+        row["dyad_train_hours"] = float(row["dyad_train_hours"])
+        for column in STANDARDIZED_COLUMNS:
+            row[column] = float(table_row[column])
+        rows.append(row)
+
+    add_exposure_split(rows)
+    scales = standardize(rows, STANDARDIZED_COLUMNS)
+
+    if bandwidth_rows is not None:
+        session_of = {row["recording"]: row["session"] for row in rows}
+        classes = session_bandwidth_classes(bandwidth_rows, session_of)
+        for row in rows:
+            row["bandwidth_class"] = classes.get(row["session"], "")
+    if snr_rows is not None:
+        snr_of = {row["example"]: row["floor_snr_db"] for row in snr_rows}
+        for row in rows:
+            if row["example"] not in snr_of:
+                raise ValueError(f"No SNR row for {row['example']}")
+            row["floor_snr_db"] = snr_of[row["example"]]
+    return rows, scales
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--table", default="outputs/regression/utterances.csv")
+    parser.add_argument("--bandwidth", default=None, help="recording_bandwidth.py CSV")
+    parser.add_argument("--snr", default=None, help="snr_estimates.py CSV")
+    parser.add_argument("--output", default="outputs/regression/frame.csv")
+    parser.add_argument(
+        "--simulate",
+        action="store_true",
+        help="Replace errors with draws from a known model (pipeline check)",
+    )
+    parser.add_argument("--seed", type=int, default=1)
+    return parser.parse_args()
+
+
+def main() -> None:
+    """Write the analysis frame and its sidecar JSON."""
+    args = parse_args()
+    bandwidth_rows = read_csv_rows(args.bandwidth) if args.bandwidth else None
+    snr_rows = read_csv_rows(args.snr) if args.snr else None
+    rows, scales = build_frame(read_csv_rows(args.table), bandwidth_rows, snr_rows)
+
+    # JSON has no infinity: the last class's open upper edge is written as null
+    edges = [
+        [edge if math.isfinite(edge) else None, label] for edge, label in BANDWIDTH_CLASS_EDGES_HZ
+    ]
+    sidecar = {"scales": scales, "bandwidth_class_edges_hz": edges}
+    if args.simulate:
+        simulate_errors(rows, args.seed)
+        sidecar["simulation_truth"] = SIMULATION_TRUTH
+        sidecar["simulation_seed"] = args.seed
+        print("Warning: errors are SIMULATED (--simulate)", file=sys.stderr)
+
+    os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
+    with open(args.output, "w", newline="", encoding="utf-8") as output_file:
+        writer = csv.DictWriter(output_file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    sidecar_path = os.path.splitext(args.output)[0] + ".json"
+    with open(sidecar_path, "w", encoding="utf-8") as sidecar_file:
+        json.dump(sidecar, sidecar_file, indent=2)
+    print(f"Wrote {len(rows)} rows to {args.output} (+ {sidecar_path})", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
