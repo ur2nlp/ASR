@@ -1,8 +1,12 @@
 # Fit a negative binomial GLMM of per-utterance errors, offset by reference length.
 #
-# errors_i ~ NB2(mu_i, theta), log(mu_i) = log(ref_words_i) + z_i, so exp(z_i) is the expected
-# errors per reference word (expected WER) and exp(coefficient) a rate ratio on it. The offset
-# is added here, never in the spec, so no model can leave it out.
+# errors_i ~ NB2(mu_i, theta). Length enters one of two ways (spec `length:`):
+# - `offset` (default): log(mu_i) = log(ref_words_i) + z_i, so exp(z_i) is the expected errors
+#   per reference word (expected WER); the offset is added here, never in the spec formula.
+# - `predictor`: log(mu_i) = z_i with the formula's own length term, e.g. `log_length`
+#   (log(ref_words / median), from tools/regression_frame.py), whose coefficient is the
+#   elasticity of errors in length (1 = proportional). No offset is added.
+# Either way exp(coefficient) is a rate ratio on expected errors at a given length.
 #
 # Inputs: the frame from tools/regression_frame.py and a YAML spec:
 #   name: nb_example
@@ -12,6 +16,8 @@
 #                                               # DEFAULT_FACTORS)
 #   reference_levels: {transcriber: a5761223}   # optional baseline levels
 #   drop_missing: [floor_snr_db]                # drop rows blank in these columns (optional)
+#   exclude: {transcriber: ["03915886"]}        # drop rows with these values (optional)
+#   length: predictor                           # offset (default) or predictor
 #
 # Outputs, in --output-dir: coefficients.csv (Wald estimates, rate ratios, 95% CIs),
 # random_effects.csv, lrt.csv, summary.json (fit statistics, convergence, DHARMa tests),
@@ -54,22 +60,42 @@ read_frame <- function(path, spec) {
   for (column in intersect(factors, names(frame))) {
     frame[[column]] <- factor(frame[[column]])
   }
-  for (column in names(spec$reference_levels)) {
-    frame[[column]] <- relevel(frame[[column]], ref = spec$reference_levels[[column]])
+  for (column in names(spec$exclude)) {
+    values <- as.character(unlist(spec$exclude[[column]]))
+    unknown <- setdiff(values, as.character(frame[[column]]))
+    if (length(unknown) > 0) {
+      stop("exclude ", column, ": no rows with ", paste(unknown, collapse = ", "))
+    }
+    before <- nrow(frame)
+    frame <- frame[!(as.character(frame[[column]]) %in% values), ]
+    message(sprintf("exclude %s %s: %d rows dropped", column, paste(values, collapse = ","),
+                    before - nrow(frame)))
   }
   for (column in unlist(spec$drop_missing)) {
     before <- nrow(frame)
     frame <- frame[!is.na(frame[[column]]), ]
     message(sprintf("drop_missing %s: %d rows dropped", column, before - nrow(frame)))
   }
+  # drop the excluded levels from the factors before choosing baselines
+  frame <- droplevels(frame)
+  for (column in names(spec$reference_levels)) {
+    frame[[column]] <- relevel(frame[[column]], ref = spec$reference_levels[[column]])
+  }
   frame
 }
 
-with_offset <- function(formula_text) {
-  # add the length offset to the spec's formula
+model_formula <- function(formula_text, length_mode) {
+  # add the length offset to the spec's formula, or check that it has its own length term
   formula <- as.formula(formula_text)
   if (any(grepl("offset", deparse(formula)))) stop("the spec formula must not set an offset")
-  update(formula, . ~ . + offset(log(ref_words)))
+  if (length_mode == "offset") {
+    return(update(formula, . ~ . + offset(log(ref_words))))
+  }
+  if (length_mode != "predictor") stop("length must be offset or predictor, not ", length_mode)
+  if (!any(grepl("length|ref_words", all.vars(formula)))) {
+    stop("length: predictor needs a length term (e.g. log_length) in the formula")
+  }
+  formula
 }
 
 coefficient_table <- function(fit) {
@@ -153,7 +179,8 @@ main <- function() {
   spec <- yaml::read_yaml(args$spec)
   dir.create(args$output_dir, recursive = TRUE, showWarnings = FALSE)
   frame <- read_frame(args$frame, spec)
-  formula <- with_offset(spec$formula)
+  length_mode <- if (is.null(spec$length)) "offset" else spec$length
+  formula <- model_formula(spec$formula, length_mode)
   message("fitting ", deparse1(formula), " on ", nrow(frame), " rows")
 
   started <- Sys.time()
@@ -171,6 +198,7 @@ main <- function() {
     name = spec$name,
     formula = deparse1(formula),
     family = "nbinom2",
+    length = length_mode,
     rows = nrow(frame),
     log_likelihood = as.numeric(logLik(fit)),
     aic = AIC(fit),
