@@ -23,7 +23,21 @@ derived predictors:
   segment's active-speech level minus its session's mean active level (mean of the dB values,
   over the frame's rows), so 0 is the session's average loudness, negative quieter, positive
   louder. Centering within session keeps device gain, which differs between sessions, out of
-  the coefficient. Fit a curve as `level_within_db + I(level_within_db^2)`.
+  the coefficient. Fit a curve as `level_within_db + I(level_within_db^2)`. Also
+  `log_char_rate`: log(characters per active second / median), an articulation rate
+  (pauses excluded); its median is in the JSON sidecar.
+- **Caps**: the model's continuous covariates in `CAPPED_COLUMNS` are capped (winsorized) at
+  their 1st and 99th percentiles over the frame (`CAP_QUANTILES`); the uncapped values are
+  kept as `<column>_raw` and the caps go to the JSON sidecar. The tails are measurement
+  failures more than signal: near-silent or mis-cut segments (level down to -35 dB, which a
+  quadratic would let drive the curve), 1-2 word utterances with unstable LM scores (bits per
+  char up to 13 sd), and bad timestamps (rates up to 275 characters per active second). A
+  capped z-score no longer has mean exactly 0.
+
+`is_runaway_repetition` (0/1) flags utterances with more than `RUNAWAY_ERROR_RATIO` times as
+many errors as reference words: almost all insertions, from Whisper repeating itself (worst:
+220 errors on 18 words). A generation failure rather than recognition error, kept in the
+confirmatory fit and excluded in a sensitivity fit (`exclude: {is_runaway_repetition: [1]}`).
 
 Rows with no reference words are dropped (the offset would be log 0).
 
@@ -64,9 +78,15 @@ KEPT_COLUMNS = [
     "deletions",
     "insertions",
     "ref_words",
+    "ref_chars",
     "dyad_train_hours",
     "is_long_span_piece",
 ]
+
+RUNAWAY_ERROR_RATIO = 2.0
+
+CAP_QUANTILES = (0.01, 0.99)
+CAPPED_COLUMNS = ["z_piece_bits_per_char", "level_within_db", "log_char_rate"]
 
 STANDARDIZED_COLUMNS = [
     "duration_s",
@@ -118,6 +138,58 @@ def add_level_within_session(rows: list[dict]) -> None:
     }
     for row in rows:
         row["level_within_db"] = row["active_level_dbfs"] - session_mean[row["session"]]
+
+
+def cap_column(
+    rows: list[dict],
+    source: str,
+    target: str,
+    quantiles: tuple[float, float],
+) -> list[float]:
+    """Write `source` capped at its quantiles over the frame to `target`, in place.
+
+    Args:
+        rows: Frame rows with numeric `source`.
+        source: Column to cap.
+        target: Column to write.
+        quantiles: Lower and upper quantiles (e.g. 0.01, 0.99).
+
+    Returns:
+        The lower and upper caps.
+    """
+    values = np.array([row[source] for row in rows])
+    lower, upper = (float(value) for value in np.quantile(values, quantiles))
+    for row in rows:
+        row[target] = min(max(row[source], lower), upper)
+    return [lower, upper]
+
+
+def add_log_char_rate(rows: list[dict]) -> float:
+    """Add `log_char_rate`, log(characters per active second / median), in place.
+
+    Active seconds are the segment's duration times its active frame share
+    (`tools/snr_estimates.py`), so pauses at the recording's quiet floor do not slow the rate.
+    Characters are the reference's, spaces included.
+
+    Args:
+        rows: Frame rows with `ref_chars`, `duration_s` and `active_fraction`.
+
+    Returns:
+        The median rate, in characters per active second.
+
+    Raises:
+        ValueError: If a segment has no active speech (the rate is undefined).
+    """
+    rates = []
+    for row in rows:
+        active_seconds = row["duration_s"] * row["active_fraction"]
+        if active_seconds <= 0.0:
+            raise ValueError(f"{row['example']} has no active speech; its rate is undefined")
+        rates.append(row["ref_chars"] / active_seconds)
+    median_rate = statistics.median(rates)
+    for row, rate in zip(rows, rates):
+        row["log_char_rate"] = math.log(rate / median_rate)
+    return median_rate
 
 
 def standardize(rows: list[dict], columns: list[str]) -> dict[str, dict[str, float]]:
@@ -229,13 +301,22 @@ def build_frame(
         if int(table_row["ref_words"]) == 0:
             continue
         row = {column: table_row[column] for column in KEPT_COLUMNS}
-        for column in ("errors", "substitutions", "deletions", "insertions", "ref_words"):
+        for column in (
+            "errors",
+            "substitutions",
+            "deletions",
+            "insertions",
+            "ref_words",
+            "ref_chars",
+        ):
             row[column] = int(row[column])
         row["dyad_train_hours"] = float(row["dyad_train_hours"])
         for column in STANDARDIZED_COLUMNS:
             row[column] = float(table_row[column])
         rows.append(row)
 
+    for row in rows:
+        row["is_runaway_repetition"] = int(row["errors"] > RUNAWAY_ERROR_RATIO * row["ref_words"])
     add_exposure_split(rows)
     median_words = statistics.median(row["ref_words"] for row in rows)
     for row in rows:
@@ -257,8 +338,18 @@ def build_frame(
             row["floor_snr_db"] = snr_row["floor_snr_db"]
             row["clipping_share"] = float(snr_row["clipping_share"])
             row["active_level_dbfs"] = float(snr_row["active_level_dbfs"])
+            row["active_fraction"] = float(snr_row["active_fraction"])
         add_level_within_session(rows)
+        scales["char_rate"] = {"median": add_log_char_rate(rows)}
     scales["ref_words"] = {"median": median_words}
+
+    scales["caps"] = {}
+    for column in CAPPED_COLUMNS:
+        if column not in rows[0]:
+            continue
+        for row in rows:
+            row[f"{column}_raw"] = row[column]
+        scales["caps"][column] = cap_column(rows, f"{column}_raw", column, CAP_QUANTILES)
     return rows, scales
 
 
