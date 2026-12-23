@@ -1,0 +1,23 @@
+# Sensitivity to confirmatory.yaml: without log_char_rate. Rate is reference-derived, so with
+# it the transcriber coefficients are direct effects (net of written density); without it they
+# are total effects. The gap between the two is roughly the share of the transcriber effect
+# that runs through completeness (a transcriber who omits words looks slow and gets
+# insertions).
+name: sensitivity_no_rate
+length: predictor
+formula: >-
+  errors ~ log_length + exposure_within + exposure_between + transcriber + sample_rate
+  + z_piece_bits_per_char + level_within_db + I(level_within_db^2)
+  + (1 | fold) + (1 | dyad/fold/session)
+exclude:
+  transcriber: ["03915886"]
+  sample_rate: ["16000"]
+reference_levels:
+  transcriber: "38f6f23e"
+  sample_rate: "32000"
+lrt_terms:
+  - exposure_within
+  - transcriber
+  - sample_rate
+  - z_piece_bits_per_char
+  - "level_within_db + I(level_within_db^2)"

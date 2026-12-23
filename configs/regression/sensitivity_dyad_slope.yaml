@@ -1,0 +1,23 @@
+# Sensitivity to confirmatory.yaml: a per-dyad slope for exposure_within, uncorrelated with the
+# dyad intercept (its own bar term). Allows the exposure effect to differ by dyad; if it does,
+# the confirmatory exposure SE is too small. Weakly identified: each dyad has 2-5 exposure
+# values, some spanning < 0.1 h, so a near-zero or singular slope variance is plausible.
+name: sensitivity_dyad_slope
+length: predictor
+formula: >-
+  errors ~ log_length + exposure_within + exposure_between + transcriber + sample_rate
+  + z_piece_bits_per_char + level_within_db + I(level_within_db^2) + log_char_rate
+  + (1 | fold) + (1 | dyad/fold/session) + (0 + exposure_within | dyad)
+exclude:
+  transcriber: ["03915886"]
+  sample_rate: ["16000"]
+reference_levels:
+  transcriber: "38f6f23e"
+  sample_rate: "32000"
+lrt_terms:
+  - exposure_within
+  - transcriber
+  - sample_rate
+  - z_piece_bits_per_char
+  - "level_within_db + I(level_within_db^2)"
+  - log_char_rate

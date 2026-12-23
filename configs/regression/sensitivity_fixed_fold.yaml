@@ -1,0 +1,23 @@
+# Sensitivity to confirmatory.yaml: fold as a fixed effect instead of (1 | fold). With ~8,500
+# utterances per fold the random fold means are barely shrunk, so the other coefficients
+# should match; a fixed fold removes any fold-level association with exposure exactly.
+name: sensitivity_fixed_fold
+length: predictor
+formula: >-
+  errors ~ log_length + exposure_within + exposure_between + transcriber + sample_rate
+  + z_piece_bits_per_char + level_within_db + I(level_within_db^2) + log_char_rate
+  + fold + (1 | dyad/fold/session)
+exclude:
+  transcriber: ["03915886"]
+  sample_rate: ["16000"]
+reference_levels:
+  transcriber: "38f6f23e"
+  sample_rate: "32000"
+  fold: "0"
+lrt_terms:
+  - exposure_within
+  - transcriber
+  - sample_rate
+  - z_piece_bits_per_char
+  - "level_within_db + I(level_within_db^2)"
+  - log_char_rate

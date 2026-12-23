@@ -1,0 +1,61 @@
+# Confirmatory model for the per-utterance WER regression over the 5 session-level CV folds
+# (Whisper medium + FOCUS 4k, zulu_v2). Settled 2026-12-23, not yet fitted: freeze this file
+# (commit it) before the first fit, and do not edit it afterwards; changes go in new specs.
+#
+# Outcome: word errors (S + D + I) per utterance, negative binomial (NB2), log link. Length is a
+# free predictor, not an offset: exp(coef) is a rate ratio on expected errors at a given length,
+# and the log_length coefficient is the elasticity of errors in length (1 = proportional).
+#
+# Predictors (frame columns from tools/regression_frame.py):
+#   log_length            log(ref_words / 17), the median
+#   exposure_within       fold's deviation from the dyad's mean training hours (the exposure
+#                         effect: varies only through which sessions were held out)
+#   exposure_between      the dyad's mean training hours, centered (control; confounded with
+#                         whatever makes a dyad heavily recorded)
+#   transcriber           8 levels, baseline 38f6f23e (the largest); read as direct effects,
+#                         net of written density (log_char_rate is in the model)
+#   sample_rate           32k / 44.1k / 48k, baseline 32k; a proxy for device, setting,
+#                         bandwidth and noise together, not any one of them
+#   z_piece_bits_per_char per-fold FOCUS-piece 4-gram, </s> excluded, standardized, capped
+#                         at the 1st / 99th percentiles (-2.19 / +3.21 sd)
+#   level_within_db       active-speech level minus the session mean, dB, capped at the 1st /
+#                         99th percentiles (-9.1 / +6.9 dB); with its square (U shape: beta2 > 0)
+#   log_char_rate         log(characters per active second / 17.3, the median), capped at the
+#                         1st / 99th percentiles (-1.17 / +0.58)
+#   (caps are computed over the whole frame, before the exclusions below; uncapped values are
+#   the frame's *_raw columns)
+#
+# Random effects: fold (5 levels; random rather than fixed, decided 2026-12-23: the folds are
+# draws of a partition, though 5 dependent ones, so its variance is imprecise and optimistic),
+# dyad, dyad x fold (the error term for exposure: 149 cells), and session within dyad x fold.
+#
+# Exclusions: transcriber 03915886 (195 utterances) and the single 16 kHz session (118), both
+# too sparse; 42,805 utterances remain, all 33 dyads.
+#
+# Likelihood-ratio tests, each dropping the term (or group) from this model.
+#
+# No interactions (decided 2026-12-23). Interaction models, if wanted later, are compared to
+# this one by likelihood-ratio test and reported as exploratory.
+#
+# Pre-registered sensitivity fits (configs/regression/sensitivity_*.yaml), each changing one
+# thing: fixed fold; no log_char_rate (total transcriber effects); a per-dyad exposure slope;
+# uncapped covariates; without the runaway-repetition utterances (errors > 2 x ref_words).
+name: confirmatory
+length: predictor
+formula: >-
+  errors ~ log_length + exposure_within + exposure_between + transcriber + sample_rate
+  + z_piece_bits_per_char + level_within_db + I(level_within_db^2) + log_char_rate
+  + (1 | fold) + (1 | dyad/fold/session)
+exclude:
+  transcriber: ["03915886"]
+  sample_rate: ["16000"]
+reference_levels:
+  transcriber: "38f6f23e"
+  sample_rate: "32000"
+lrt_terms:
+  - exposure_within
+  - transcriber
+  - sample_rate
+  - z_piece_bits_per_char
+  - "level_within_db + I(level_within_db^2)"
+  - log_char_rate

@@ -1,0 +1,24 @@
+# Sensitivity to confirmatory.yaml: without the runaway-repetition utterances (more than
+# twice as many errors as reference words: Whisper looping, 4.1% of all insertions). Excluding
+# on the outcome biases the estimates toward lower error, so read this only as a check on
+# whether a few generation failures drive the confirmatory coefficients.
+name: sensitivity_no_runaway
+length: predictor
+formula: >-
+  errors ~ log_length + exposure_within + exposure_between + transcriber + sample_rate
+  + z_piece_bits_per_char + level_within_db + I(level_within_db^2) + log_char_rate
+  + (1 | fold) + (1 | dyad/fold/session)
+exclude:
+  transcriber: ["03915886"]
+  sample_rate: ["16000"]
+  is_runaway_repetition: ["1"]
+reference_levels:
+  transcriber: "38f6f23e"
+  sample_rate: "32000"
+lrt_terms:
+  - exposure_within
+  - transcriber
+  - sample_rate
+  - z_piece_bits_per_char
+  - "level_within_db + I(level_within_db^2)"
+  - log_char_rate

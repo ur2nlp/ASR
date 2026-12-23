@@ -1,0 +1,22 @@
+# Sensitivity to confirmatory.yaml: the continuous covariates without their 1st / 99th
+# percentile caps (the frame's *_raw columns). Shows how much the tails (near-silent segments,
+# 1-2 word LM scores, bad timestamps) move the estimates, the level curve especially.
+name: sensitivity_uncapped
+length: predictor
+formula: >-
+  errors ~ log_length + exposure_within + exposure_between + transcriber + sample_rate
+  + z_piece_bits_per_char_raw + level_within_db_raw + I(level_within_db_raw^2)
+  + log_char_rate_raw + (1 | fold) + (1 | dyad/fold/session)
+exclude:
+  transcriber: ["03915886"]
+  sample_rate: ["16000"]
+reference_levels:
+  transcriber: "38f6f23e"
+  sample_rate: "32000"
+lrt_terms:
+  - exposure_within
+  - transcriber
+  - sample_rate
+  - z_piece_bits_per_char_raw
+  - "level_within_db_raw + I(level_within_db_raw^2)"
+  - log_char_rate_raw
