@@ -95,13 +95,18 @@ class TestBuildFrame:
             table_row("r1_001.wav", "A", "s1", 1.0, speech_rate=2.0),
         ]
         snr = [
-            {"example": "r1_000.wav", "floor_snr_db": "40.0"},
-            {"example": "r1_001.wav", "floor_snr_db": ""},
+            {"example": "r1_000.wav", "floor_snr_db": "40.0", "clipping_share": "0.0",
+             "active_level_dbfs": "-20.0"},
+            {"example": "r1_001.wav", "floor_snr_db": "", "clipping_share": "0.001",
+             "active_level_dbfs": "-26.0"},
         ]
         bandwidth = [{"recording": "r1", "rolloff_60db_hz": "9900"}]
         rows, _ = build_frame(table, bandwidth_rows=bandwidth, snr_rows=snr)
         assert [row["floor_snr_db"] for row in rows] == ["40.0", ""]
         assert {row["bandwidth_class"] for row in rows} == {"bw10k"}
+        # session mean -23 dB: one segment 3 dB louder, one 3 dB quieter
+        assert [row["level_within_db"] for row in rows] == pytest.approx([3.0, -3.0])
+        assert rows[1]["clipping_share"] == pytest.approx(0.001)
 
     def test_missing_snr_row_is_an_error(self):
         table = [
@@ -110,3 +115,14 @@ class TestBuildFrame:
         ]
         with pytest.raises(ValueError, match="No SNR row"):
             build_frame(table, snr_rows=[{"example": "r1_000.wav", "floor_snr_db": "40.0"}])
+
+
+def test_log_length_is_centered_at_the_median():
+    table = [
+        table_row("r1_000.wav", "A", "s1", 1.0, ref_words=5, speech_rate=1.0),
+        table_row("r1_001.wav", "A", "s1", 1.0, ref_words=10, speech_rate=2.0),
+        table_row("r1_002.wav", "A", "s1", 1.0, ref_words=40, speech_rate=3.0),
+    ]
+    rows, scales = build_frame(table)
+    assert scales["ref_words"]["median"] == 10
+    assert [row["log_length"] for row in rows] == pytest.approx([-0.6931, 0.0, 1.3863], abs=1e-4)

@@ -26,6 +26,21 @@ SNR would partly measure sample rate, itself a predictor in the regression.
   implementation. Biased for non-stationary noise (babble, music), and range-limited to
   `WADA_SNR_RANGE_DB`.
 
+Level and clipping, per segment:
+
+- **Active-speech level** (`active_level_dbfs`, on the 16 kHz input): the mean power of the
+  segment's 25 ms frames that lie within `ACTIVE_THRESHOLD_DB` (15.9 dB, the ITU-T P.56
+  margin) of the active level itself, found by fixed-point iteration from the plain mean. A
+  simplified P.56 (frame-based, no envelope smoothing or hangover); unlike `segment_dbfs` it
+  is not pulled down by pauses, and it needs no noise floor. `active_fraction` is the share
+  of frames counted as active.
+- **Clipping** (`clipping_share`, `peak_dbfs`, on the raw audio at its native rate): the share
+  of samples within `CLIPPING_MARGIN` of full scale, and the peak level. Measured on the raw
+  recording over the segment's times (long-span pieces from `--long-span-manifest`, as
+  `tools/prepare_zulu.py` cut them), because resampling to 16 kHz rings past the original
+  peaks: prepared clips show near-full-scale samples where the raw audio has none. A device
+  limiter that clips below full scale is not detected.
+
 Segments are read from the prepared corpus (exactly the clips the model saw); each raw
 recording is loaded at 16 kHz the way `tools/prepare_zulu.py` loads it, for its noise spans
 only. Sessions come from the corpus metadata (`--metadata`). Run on circ as a CPU job
@@ -34,6 +49,7 @@ only. Sessions come from the corpus metadata (`--metadata`). Run on circ as a CP
 Usage:
     python tools/snr_estimates.py --raw-dir data/zulu/raw \\
         --prepared-dir data/zulu/prepared_v2 --metadata data/zulu/metadata.csv \\
+        --long-span-manifest outputs/long_span_alignment/manifest.csv \\
         --output outputs/regression/snr.csv
 """
 
@@ -47,7 +63,13 @@ from collections import defaultdict
 
 import numpy as np
 
-from tools.prepare_zulu import TARGET_SAMPLING_RATE, is_no_speech, parse_spans
+from tools.prepare_zulu import (
+    TARGET_SAMPLING_RATE,
+    is_no_speech,
+    load_long_span_manifest,
+    parse_spans,
+    plan_recording,
+)
 from tools.regression_table import parse_example
 
 FRAME_SAMPLES = 400
@@ -59,12 +81,24 @@ WADA_SPEECH_GAMMA_SHAPE = 0.4
 WADA_SNR_RANGE_DB = (-20.0, 100.0)
 WADA_TABLE_STEP_DB = 0.5
 
+ACTIVE_THRESHOLD_DB = 15.9
+ACTIVE_MAX_ITERATIONS = 50
+ACTIVE_TOLERANCE_DB = 0.01
+
+# samples within this fraction of full scale (1.0) count as clipped: int16 full scale is
+# 32767 / 32768, so this admits the top two codes
+CLIPPING_MARGIN = 2.0 / 32768.0
+
 # floor for |x| before taking logs: quantized clips contain exact zeros
 AMPLITUDE_FLOOR = 1e-10
 
 COLUMNS = [
     "example",
     "segment_dbfs",
+    "active_level_dbfs",
+    "active_fraction",
+    "clipping_share",
+    "peak_dbfs",
     "recording_noise_dbfs",
     "noise_dbfs",
     "noise_seconds",
@@ -141,6 +175,73 @@ def noise_floor(powers: np.ndarray) -> tuple[float | None, float, float]:
         return None, 0.0, 0.0
     seconds = powers.size * HOP_SAMPLES / TARGET_SAMPLING_RATE
     return float(np.median(powers)), seconds, float(np.mean(powers == 0.0))
+
+
+def active_level(waveform: np.ndarray) -> tuple[float, float]:
+    """Return a waveform's active-speech power and the share of its frames that are active.
+
+    Frames count as active when their power is within `ACTIVE_THRESHOLD_DB` of the active
+    power; the active power is the mean over the active frames. Iterated from the mean over
+    all frames, which is a lower bound, so the level rises monotonically to the fixed point.
+
+    Args:
+        waveform: Audio samples at 16 kHz. (num_samples,)
+
+    Returns:
+        The active power (mean squared amplitude) and the active frame share.
+    """
+    powers = frame_powers(waveform)
+    level = float(np.mean(powers))
+    if level == 0.0:
+        return 0.0, 0.0
+    margin = 10.0 ** (-ACTIVE_THRESHOLD_DB / 10.0)
+    active = powers >= level * margin
+    for _ in range(ACTIVE_MAX_ITERATIONS):
+        active = powers >= level * margin
+        new_level = float(np.mean(powers[active]))
+        converged = abs(10.0 * math.log10(new_level / level)) < ACTIVE_TOLERANCE_DB
+        level = new_level
+        if converged:
+            break
+    return level, float(np.mean(active))
+
+
+def clipping(waveform: np.ndarray) -> tuple[float, float]:
+    """Return the share of samples at full scale and the peak level in dBFS.
+
+    Args:
+        waveform: Audio samples scaled to [-1, 1], at the native rate. (num_samples,)
+
+    Returns:
+        The clipped-sample share and the peak in dBFS (0 dBFS = full scale).
+    """
+    magnitudes = np.abs(waveform)
+    share = float(np.mean(magnitudes >= 1.0 - CLIPPING_MARGIN))
+    peak = float(magnitudes.max())
+    return share, 20.0 * math.log10(max(peak, AMPLITUDE_FLOOR))
+
+
+def segment_times(
+    recording: str,
+    raw_dir: str,
+    min_seconds: float,
+    long_span_pieces: dict[int, list[dict]] | None,
+) -> dict[str, tuple[float, float]]:
+    """Return each planned segment's (start, end) seconds, keyed by its `.wav` file name.
+
+    Args:
+        recording: The recording id.
+        raw_dir: Directory of raw `{recording}.txt` transcripts.
+        min_seconds: The minimum segment length `tools/prepare_zulu.py` was run with.
+        long_span_pieces: The recording's spans from the long-span manifest, if any.
+
+    Returns:
+        File name to (start, end), as `tools/prepare_zulu.py` cut the recording.
+    """
+    planned = plan_recording(
+        recording, os.path.join(raw_dir, f"{recording}.txt"), min_seconds, long_span_pieces
+    )
+    return {f"{stem}.wav": (start, end) for stem, start, end, _ in planned}
 
 
 def floor_snr_db(segment_power: float, noise_power: float) -> float:
@@ -221,8 +322,10 @@ def estimate_session(
     table: tuple[np.ndarray, np.ndarray],
     trim_seconds: float,
     min_noise_seconds: float,
+    min_segment_seconds: float,
+    manifest: dict[str, dict[int, list[dict]]],
 ) -> list[dict]:
-    """Estimate both SNRs for every prepared segment of one session's recordings.
+    """Estimate SNR, level and clipping for every prepared segment of one session's recordings.
 
     Args:
         examples_of: The session's recording ids (raw file stems), each with its prepared
@@ -232,6 +335,8 @@ def estimate_session(
         table: `wada_table()`'s output.
         trim_seconds: See `noise_frame_powers`.
         min_noise_seconds: See `noise_frame_powers` (`min_seconds`).
+        min_segment_seconds: See `segment_times` (`min_seconds`).
+        manifest: `load_long_span_manifest()`'s output (empty without a manifest).
 
     Returns:
         One row per example, in `COLUMNS`' keys; noise-floor columns are blank when the
@@ -241,6 +346,7 @@ def estimate_session(
     import soundfile
 
     recording_powers = {}
+    native_audio = {}
     for recording in examples_of:
         spans = parse_spans(os.path.join(raw_dir, f"{recording}.txt"))
         # recording: (num_samples,) at 16 kHz mono, as tools/prepare_zulu.py loads it
@@ -250,6 +356,12 @@ def estimate_session(
         recording_powers[recording] = noise_frame_powers(
             recording_waveform, spans, trim_seconds, min_noise_seconds
         )
+        # native: (num_samples, num_channels); the raw recordings are mono, so the first
+        # channel is the whole signal
+        native, native_rate = soundfile.read(
+            os.path.join(raw_dir, f"{recording}.wav"), always_2d=True
+        )
+        native_audio[recording] = (native[:, 0], native_rate)
     noise_power, noise_seconds, noise_silent_fraction = noise_floor(
         np.concatenate(list(recording_powers.values()))
     )
@@ -261,7 +373,16 @@ def estimate_session(
         recording_noise_dbfs = ""
         if recording_noise_power is not None and recording_noise_power > 0.0:
             recording_noise_dbfs = round(to_dbfs(recording_noise_power), 3)
+        times = segment_times(
+            recording, raw_dir, min_segment_seconds, manifest.get(recording)
+        )
+        native, native_rate = native_audio[recording]
         for example in examples:
+            if example not in times:
+                raise ValueError(
+                    f"{example} is not in {recording}'s segmentation plan: check "
+                    f"--long-span-manifest and --min-segment-seconds"
+                )
             # segment: (num_samples,)
             segment, sampling_rate = soundfile.read(os.path.join(prepared_dir, example))
             if sampling_rate != TARGET_SAMPLING_RATE:
@@ -269,9 +390,18 @@ def estimate_session(
                     f"{example}: {sampling_rate} Hz, expected {TARGET_SAMPLING_RATE}"
                 )
             segment_power = float(np.mean(segment**2))
+            active_power, active_share = active_level(segment)
+            start, end = times[example]
+            clipped_share, peak_dbfs = clipping(
+                native[int(start * native_rate):int(end * native_rate)]
+            )
             row = {
                 "example": example,
                 "segment_dbfs": round(to_dbfs(segment_power), 3),
+                "active_level_dbfs": round(to_dbfs(active_power), 3),
+                "active_fraction": round(active_share, 4),
+                "clipping_share": round(clipped_share, 6),
+                "peak_dbfs": round(peak_dbfs, 3),
                 "recording_noise_dbfs": recording_noise_dbfs,
                 "noise_dbfs": "",
                 "noise_seconds": round(noise_seconds, 2),
@@ -308,6 +438,17 @@ def parse_args() -> argparse.Namespace:
         default="data/zulu/metadata.csv",
         help="Corpus metadata with `recording` and `session` columns",
     )
+    parser.add_argument(
+        "--long-span-manifest",
+        default=None,
+        help="manifest.csv from tools/align_long_spans.py, as given to prepare_zulu.py",
+    )
+    parser.add_argument(
+        "--min-segment-seconds",
+        type=float,
+        default=0.4,
+        help="The --min-seconds prepare_zulu.py was run with",
+    )
     parser.add_argument("--output", default="outputs/regression/snr.csv")
     return parser.parse_args()
 
@@ -330,6 +471,9 @@ def main() -> None:
         file=sys.stderr,
     )
 
+    manifest = {}
+    if args.long_span_manifest:
+        manifest = load_long_span_manifest(args.long_span_manifest)
     table = wada_table()
     rows = []
     without_noise = 0
@@ -341,6 +485,8 @@ def main() -> None:
             table,
             args.trim_seconds,
             args.min_noise_seconds,
+            args.min_segment_seconds,
+            manifest,
         )
         if session_rows and session_rows[0]["floor_snr_db"] == "":
             without_noise += 1

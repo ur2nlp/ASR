@@ -10,13 +10,20 @@ derived predictors:
   varies only through which of its sessions were randomly held out, so the within coefficient
   is the exposure effect; the between coefficient also carries whatever makes some dyads
   heavily recorded.
+- **Log length** (`log_length`): log(ref_words / median ref_words), for a free length
+  coefficient (`length: predictor` in a fit_regression.R spec); centered so the intercept is a
+  median-length utterance's expected errors. The median is in the JSON sidecar.
 - **Standardized utterance covariates**: `z_<column>` = (value - mean) / sd over the frame, for
   `STANDARDIZED_COLUMNS`. The means and sds go to a JSON sidecar for back-transforming.
 - **Bandwidth class** (optional, `--bandwidth`): the session's median 60 dB rolloff
   (`tools/recording_bandwidth.py`) binned at `BANDWIDTH_CLASS_EDGES_HZ`; per session because
   the per-recording measure depends on content.
-- **SNR** (optional, `--snr`): `floor_snr_db` from `tools/snr_estimates.py` (blank where the
-  session has no noise floor).
+- **SNR and level** (optional, `--snr`): from `tools/snr_estimates.py`, `floor_snr_db` (blank
+  where the session has no noise floor), `clipping_share`, and `level_within_db`: the
+  segment's active-speech level minus its session's mean active level (mean of the dB values,
+  over the frame's rows), so 0 is the session's average loudness, negative quieter, positive
+  louder. Centering within session keeps device gain, which differs between sessions, out of
+  the coefficient. Fit a curve as `level_within_db + I(level_within_db^2)`.
 
 Rows with no reference words are dropped (the offset would be log 0).
 
@@ -95,6 +102,22 @@ def add_exposure_split(rows: list[dict]) -> None:
     for row in rows:
         row["exposure_between"] = dyad_mean[row["dyad"]] - grand_mean
         row["exposure_within"] = row["dyad_train_hours"] - dyad_mean[row["dyad"]]
+
+
+def add_level_within_session(rows: list[dict]) -> None:
+    """Add `level_within_db`, active level minus the session's mean active level, in place.
+
+    Args:
+        rows: Frame rows with `session` and numeric `active_level_dbfs`.
+    """
+    levels_of_session: dict[str, list[float]] = defaultdict(list)
+    for row in rows:
+        levels_of_session[row["session"]].append(row["active_level_dbfs"])
+    session_mean = {
+        session: statistics.fmean(levels) for session, levels in levels_of_session.items()
+    }
+    for row in rows:
+        row["level_within_db"] = row["active_level_dbfs"] - session_mean[row["session"]]
 
 
 def standardize(rows: list[dict], columns: list[str]) -> dict[str, dict[str, float]]:
@@ -214,6 +237,9 @@ def build_frame(
         rows.append(row)
 
     add_exposure_split(rows)
+    median_words = statistics.median(row["ref_words"] for row in rows)
+    for row in rows:
+        row["log_length"] = math.log(row["ref_words"] / median_words)
     scales = standardize(rows, STANDARDIZED_COLUMNS)
 
     if bandwidth_rows is not None:
@@ -222,11 +248,17 @@ def build_frame(
         for row in rows:
             row["bandwidth_class"] = classes.get(row["session"], "")
     if snr_rows is not None:
-        snr_of = {row["example"]: row["floor_snr_db"] for row in snr_rows}
+        snr_of = {row["example"]: row for row in snr_rows}
+        missing = [row["example"] for row in rows if row["example"] not in snr_of]
+        if missing:
+            raise ValueError(f"No SNR row for {missing[0]} ({len(missing)} missing)")
         for row in rows:
-            if row["example"] not in snr_of:
-                raise ValueError(f"No SNR row for {row['example']}")
-            row["floor_snr_db"] = snr_of[row["example"]]
+            snr_row = snr_of[row["example"]]
+            row["floor_snr_db"] = snr_row["floor_snr_db"]
+            row["clipping_share"] = float(snr_row["clipping_share"])
+            row["active_level_dbfs"] = float(snr_row["active_level_dbfs"])
+        add_level_within_session(rows)
+    scales["ref_words"] = {"median": median_words}
     return rows, scales
 
 
