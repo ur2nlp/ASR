@@ -11,7 +11,8 @@
 # Inputs: the frame from tools/regression_frame.py and a YAML spec:
 #   name: nb_example
 #   formula: errors ~ exposure_within + exposure_between + transcriber + (1 | dyad/session)
-#   lrt_terms: [transcriber, exposure_within]   # likelihood-ratio test per term (optional)
+#   lrt_terms: [transcriber, "a + I(a^2)"]      # likelihood-ratio test per term or group of
+#                                               # terms, dropped together (optional)
 #   factors: [transcriber, sample_rate]         # columns read as factors (optional; default
 #                                               # DEFAULT_FACTORS)
 #   reference_levels: {transcriber: a5761223}   # optional baseline levels
@@ -24,6 +25,8 @@
 # dharma.png and model.rds. Run in the asr-r env (environment-r.yml):
 #   Rscript tools/fit_regression.R --frame outputs/regression/frame.csv \
 #     --spec configs/regression/<spec>.yaml --output-dir outputs/regression/fits/<spec>
+# With --dry-run, nothing is fitted: the spec is checked against the frame (exclusions, the
+# formula's variables, missing values, factor levels) and the result is printed.
 
 suppressPackageStartupMessages({
   library(glmmTMB)
@@ -40,15 +43,23 @@ SEED <- 1
 DHARMA_SIMULATIONS <- 250
 
 parse_args <- function(argv) {
-  # read --key value pairs into a named list
+  # read --key value pairs (and bare --flags, as TRUE) into a named list
   args <- list()
   index <- 1
   while (index <= length(argv)) {
-    key <- sub("^--", "", argv[index])
-    args[[gsub("-", "_", key)]] <- argv[index + 1]
-    index <- index + 2
+    key <- gsub("-", "_", sub("^--", "", argv[index]))
+    has_value <- index < length(argv) && !startsWith(argv[index + 1], "--")
+    if (has_value) {
+      args[[key]] <- argv[index + 1]
+      index <- index + 2
+    } else {
+      args[[key]] <- TRUE
+      index <- index + 1
+    }
   }
-  for (required in c("frame", "spec", "output_dir")) {
+  required_args <- c("frame", "spec")
+  if (is.null(args$dry_run)) required_args <- c(required_args, "output_dir")
+  for (required in required_args) {
     if (is.null(args[[required]])) stop("missing --", gsub("_", "-", required))
   }
   args
@@ -133,7 +144,8 @@ likelihood_ratio_tests <- function(fit, formula, frame, terms) {
   # rather than with update(), which re-evaluates the original call outside this function
   rows <- list()
   for (term in terms) {
-    reduced_formula <- update(formula, as.formula(paste(". ~ . -", term)))
+    # parenthesized, so a group such as "a + I(a^2)" is dropped as a whole
+    reduced_formula <- update(formula, as.formula(paste0(". ~ . - (", term, ")")))
     reduced <- glmmTMB(reduced_formula, data = frame, family = nbinom2)
     comparison <- anova(reduced, fit)
     rows[[term]] <- data.frame(
@@ -174,13 +186,50 @@ dharma_checks <- function(fit, output_dir) {
   )
 }
 
+dry_run <- function(frame, formula, spec) {
+  # check that the spec can be fitted on the frame, and describe what it would fit on
+  variables <- all.vars(formula)
+  missing_columns <- setdiff(variables, names(frame))
+  if (length(missing_columns) > 0) {
+    stop("formula variables not in the frame: ", paste(missing_columns, collapse = ", "))
+  }
+  cat("formula:", deparse1(formula), "\n")
+  cat("rows after exclusions:", nrow(frame), "\n")
+  for (variable in variables) {
+    values <- frame[[variable]]
+    missing <- sum(is.na(values))
+    if (is.factor(values)) {
+      counts <- table(values)
+      cat(sprintf("  %-22s factor, %d levels (baseline %s), %d missing; smallest level %s (%d)\n",
+                  variable, nlevels(values), levels(values)[1], missing,
+                  names(which.min(counts)), min(counts)))
+    } else {
+      quantiles <- quantile(values, c(0, 0.01, 0.5, 0.99, 1), na.rm = TRUE)
+      cat(sprintf(
+        "  %-22s numeric, %d missing; min %.3g, 1%% %.3g, median %.3g, 99%% %.3g, max %.3g\n",
+        variable, missing, quantiles[1], quantiles[2], quantiles[3], quantiles[4], quantiles[5]
+      ))
+    }
+  }
+  complete <- complete.cases(frame[, variables, drop = FALSE])
+  cat("rows a fit would use (complete cases):", sum(complete), "\n")
+  for (term in unlist(spec$lrt_terms)) {
+    reduced <- update(formula, as.formula(paste0(". ~ . - (", term, ")")))
+    cat("LRT", term, "-> reduced:", deparse1(reduced), "\n")
+  }
+}
+
 main <- function() {
   args <- parse_args(commandArgs(trailingOnly = TRUE))
   spec <- yaml::read_yaml(args$spec)
-  dir.create(args$output_dir, recursive = TRUE, showWarnings = FALSE)
   frame <- read_frame(args$frame, spec)
   length_mode <- if (is.null(spec$length)) "offset" else spec$length
   formula <- model_formula(spec$formula, length_mode)
+  if (isTRUE(args$dry_run)) {
+    dry_run(frame, formula, spec)
+    return(invisible(NULL))
+  }
+  dir.create(args$output_dir, recursive = TRUE, showWarnings = FALSE)
   message("fitting ", deparse1(formula), " on ", nrow(frame), " rows")
 
   started <- Sys.time()
