@@ -1,0 +1,38 @@
+# Human-readable labels for tools/latex_fit_tables.py, shared by all regression specs. Labels
+# are LaTeX, used verbatim; a term with no label is shown as its escaped R name in \texttt.
+#
+# terms:   exact names, wherever they appear: fixed-effect terms, LRT terms (including groups
+#          such as "a + I(a^2)"), random-effect groups and terms
+# factors: a factor's label; its fixed-effect terms (<factor><level>) are shown as
+#          "<label>: <level>", and an LRT of the whole factor as "<label>"
+# levels:  optional display names for a factor's levels
+terms:
+  "(Intercept)": "Intercept"
+  log_length: "Log length"
+  exposure_within: "Exposure, within dyad (h)"
+  exposure_between: "Exposure, between dyads (h)"
+  z_piece_bits_per_char: "Bits per character ($z$)"
+  z_piece_bits_per_char_raw: "Bits per character ($z$, uncapped)"
+  level_within_db: "Level vs.\\ session mean (dB)"
+  "I(level_within_db^2)": "Level vs.\\ session mean$^2$ (dB$^2$)"
+  "level_within_db + I(level_within_db^2)": "Level (linear + quadratic)"
+  level_within_db_raw: "Level vs.\\ session mean (dB, uncapped)"
+  "I(level_within_db_raw^2)": "Level vs.\\ session mean$^2$ (dB$^2$, uncapped)"
+  "level_within_db_raw + I(level_within_db_raw^2)": "Level (linear + quadratic, uncapped)"
+  log_char_rate: "Log articulation rate"
+  log_char_rate_raw: "Log articulation rate (uncapped)"
+  dyad: "Dyad"
+  "fold:dyad": "Dyad $\\times$ fold"
+  "session:fold:dyad": "Session"
+  # the per-dyad slope's group, as glmmTMB names a second term on the same grouping factor
+  "dyad.1": "Dyad (exposure slope)"
+factors:
+  transcriber: "Transcriber"
+  sample_rate: "Sample rate"
+  fold: "Fold"
+levels:
+  sample_rate:
+    "16000": "16 kHz"
+    "32000": "32 kHz"
+    "44100": "44.1 kHz"
+    "48000": "48 kHz"
