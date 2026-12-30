@@ -75,10 +75,16 @@ def test_render_marks_missing_lrt_and_simulated_p():
             "outlier_frequency_expected": 0.007,
         },
     }
-    lrt = [{"term": "x", "df": "1", "chisq": "NA", "p": "NA"}]
+    lrt = [
+        {"term": "x", "df": "1", "chisq": "NA", "p": "NA",
+         "reduced_converged": "FALSE", "reduced_pd_hessian": "FALSE"},
+        {"term": "y", "df": "2", "chisq": "11.35", "p": "0.0034",
+         "reduced_converged": "TRUE", "reduced_pd_hessian": "FALSE"},
+    ]
     random_effects = [{"group": "g", "term": "(Intercept)", "sd": "0.2"}]
     document = render(summary, [coefficient("x", 0.1)], random_effects, lrt, simulations=250)
-    assert "| `x` | 1 | n/a | n/a |" in document
+    assert "| `x` | 1 | n/a | n/a | did not converge |" in document
+    assert "| `y` | 2 | 11.35 | 0.003 | non-PD Hessian |" in document
     assert "| dispersion ratio | 1.100 | < 0.004 |" in document
     # the outlier test is a binomial test, not simulation-based
     assert "0.0050 / 0.0070 | < 1e-300 |" in document

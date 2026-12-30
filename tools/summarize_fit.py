@@ -58,6 +58,17 @@ def format_p(p: float, simulations: int | None = None) -> str:
     return f"{p:.3f}"
 
 
+def reduced_fit_status(row: dict) -> str:
+    """Describe an LRT's reduced fit from its lrt.csv row (blank for older outputs)."""
+    if "reduced_converged" not in row:
+        return ""
+    if row["reduced_converged"] != "TRUE":
+        return "did not converge"
+    if row["reduced_pd_hessian"] != "TRUE":
+        return "non-PD Hessian"
+    return "ok"
+
+
 def quadratic_vertices(coefficients: list[dict]) -> list[tuple[str, float]]:
     """Find the vertex of each quadratic term whose linear term is also in the model.
 
@@ -134,13 +145,16 @@ def render(
 
     lines += ["## Likelihood-ratio tests", ""]
     if lrt:
-        lines += ["| term dropped | df | χ² | p |", "|---|---:|---:|---:|"]
+        lines += [
+            "| term dropped | df | χ² | p | reduced fit |",
+            "|---|---:|---:|---:|---|",
+        ]
         for row in lrt:
             chisq = to_float(row["chisq"])
             chisq_text = "n/a" if math.isnan(chisq) else f"{chisq:.2f}"
             lines.append(
                 f"| `{row['term']}` | {row['df']} | {chisq_text} "
-                f"| {format_p(to_float(row['p']))} |"
+                f"| {format_p(to_float(row['p']))} | {reduced_fit_status(row)} |"
             )
     else:
         lines.append("None.")

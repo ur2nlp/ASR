@@ -139,24 +139,51 @@ random_effect_table <- function(fit) {
   do.call(rbind, rows)
 }
 
+maximized_log_likelihood <- function(fit) {
+  # the maximized log-likelihood, from the optimizer's objective; logLik() returns NA whenever
+  # the Hessian is not positive-definite, which happens when a variance sits at zero (the
+  # likelihood is flat in it) even though the maximum itself is fine
+  -fit$fit$objective
+}
+
 likelihood_ratio_tests <- function(fit, formula, frame, terms) {
-  # refit without each term (all of a factor's levels at once) and compare; refit explicitly
-  # rather than with update(), which re-evaluates the original call outside this function
+  # refit without each term (all of a factor's levels at once) and compare maximized
+  # log-likelihoods; refit explicitly rather than with update(), which re-evaluates the
+  # original call outside this function. A reduced fit with a non-positive-definite Hessian is
+  # still tested (the test needs only the maximum, not the curvature) if it converged and its
+  # log-likelihood is not above the full model's, which a nested model's cannot be; otherwise
+  # its row is NA. reduced_converged and reduced_pd_hessian record which case applied.
+  full_log_likelihood <- maximized_log_likelihood(fit)
+  full_parameters <- length(fit$fit$par)
   rows <- list()
   for (term in terms) {
     # parenthesized, so a group such as "a + I(a^2)" is dropped as a whole
     reduced_formula <- update(formula, as.formula(paste0(". ~ . - (", term, ")")))
     reduced <- glmmTMB(reduced_formula, data = frame, family = nbinom2)
-    comparison <- anova(reduced, fit)
+    reduced_converged <- reduced$fit$convergence == 0
+    reduced_pd_hessian <- isTRUE(reduced$sdr$pdHess)
+    df <- full_parameters - length(reduced$fit$par)
+    chisq <- 2 * (full_log_likelihood - maximized_log_likelihood(reduced))
+    # allow optimizer tolerance below zero (an unchanged likelihood), not a reduced model
+    # that genuinely beats the full one
+    usable <- reduced_converged && chisq > -1e-6
+    if (!usable) {
+      warning("LRT for ", term, ": reduced fit unusable (converged ", reduced_converged,
+              ", chisq ", signif(chisq, 4), "); reported as NA")
+      chisq <- NA_real_
+    }
     rows[[term]] <- data.frame(
       term = term,
-      df = comparison$`Chi Df`[2],
-      chisq = comparison$Chisq[2],
-      p = comparison$`Pr(>Chisq)`[2]
+      df = df,
+      chisq = if (is.na(chisq)) NA_real_ else max(chisq, 0),
+      p = if (is.na(chisq)) NA_real_ else pchisq(max(chisq, 0), df, lower.tail = FALSE),
+      reduced_converged = reduced_converged,
+      reduced_pd_hessian = reduced_pd_hessian
     )
   }
   if (length(rows) == 0) {
-    return(data.frame(term = character(), df = numeric(), chisq = numeric(), p = numeric()))
+    return(data.frame(term = character(), df = numeric(), chisq = numeric(), p = numeric(),
+                      reduced_converged = logical(), reduced_pd_hessian = logical()))
   }
   do.call(rbind, rows)
 }
