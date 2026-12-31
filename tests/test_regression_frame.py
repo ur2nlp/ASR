@@ -32,6 +32,7 @@ def table_row(example, dyad, session, hours, ref_words=10, errors=5, speech_rate
         "insertions": "0",
         "ref_words": str(ref_words),
         "ref_chars": str(5 * ref_words),
+        "char_edits": str(2 * errors),
         "dyad_train_hours": str(hours),
         "is_long_span_piece": "0",
     }
@@ -158,3 +159,17 @@ def test_runaway_repetition_flag():
     rows, _ = build_frame(table)
     # exactly twice as many errors as words is not runaway; more than twice is
     assert [row["is_runaway_repetition"] for row in rows] == [0, 1]
+
+
+def test_character_outcome_and_log_length():
+    table = [
+        table_row("r1_000.wav", "A", "s1", 1.0, ref_words=10, errors=3, speech_rate=1.0),
+        table_row("r1_001.wav", "A", "s1", 1.0, ref_words=40, errors=4, speech_rate=2.0),
+    ]
+    rows, scales = build_frame(table)
+    # 50 and 200 reference characters: median 125
+    assert scales["ref_chars"]["median"] == 125
+    assert [row["log_char_length"] for row in rows] == pytest.approx(
+        [math.log(50 / 125), math.log(200 / 125)]
+    )
+    assert [row["char_edits"] for row in rows] == [6, 8]

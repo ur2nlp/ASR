@@ -12,7 +12,10 @@ derived predictors:
   heavily recorded.
 - **Log length** (`log_length`): log(ref_words / median ref_words), for a free length
   coefficient (`length: predictor` in a fit_regression.R spec); centered so the intercept is a
-  median-length utterance's expected errors. The median is in the JSON sidecar.
+  median-length utterance's expected errors. The median is in the JSON sidecar. The
+  character-level counterpart, for the `char_edits` outcome (character substitutions,
+  deletions and insertions, spaces included, as jiwer counts them), is `log_char_length`:
+  log(ref_chars / median ref_chars).
 - **Standardized utterance covariates**: `z_<column>` = (value - mean) / sd over the frame, for
   `STANDARDIZED_COLUMNS`. The means and sds go to a JSON sidecar for back-transforming.
 - **Bandwidth class** (optional, `--bandwidth`): the session's median 60 dB rolloff
@@ -79,6 +82,7 @@ KEPT_COLUMNS = [
     "insertions",
     "ref_words",
     "ref_chars",
+    "char_edits",
     "dyad_train_hours",
     "is_long_span_piece",
 ]
@@ -308,6 +312,7 @@ def build_frame(
             "insertions",
             "ref_words",
             "ref_chars",
+            "char_edits",
         ):
             row[column] = int(row[column])
         row["dyad_train_hours"] = float(row["dyad_train_hours"])
@@ -321,6 +326,9 @@ def build_frame(
     median_words = statistics.median(row["ref_words"] for row in rows)
     for row in rows:
         row["log_length"] = math.log(row["ref_words"] / median_words)
+    median_chars = statistics.median(row["ref_chars"] for row in rows)
+    for row in rows:
+        row["log_char_length"] = math.log(row["ref_chars"] / median_chars)
     scales = standardize(rows, STANDARDIZED_COLUMNS)
 
     if bandwidth_rows is not None:
@@ -342,6 +350,7 @@ def build_frame(
         add_level_within_session(rows)
         scales["char_rate"] = {"median": add_log_char_rate(rows)}
     scales["ref_words"] = {"median": median_words}
+    scales["ref_chars"] = {"median": median_chars}
 
     scales["caps"] = {}
     for column in CAPPED_COLUMNS:
