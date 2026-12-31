@@ -1,0 +1,42 @@
+# Confirmatory model at the character level: character edits (substitutions + deletions +
+# insertions, spaces included, as jiwer counts them) per utterance, in place of word errors.
+# Written 2026-12-31, AFTER confirmatory.yaml (word errors) and its sensitivity fits were
+# fitted; the reason is substantive, not their results: in agglutinative Zulu one wrong
+# morpheme makes a whole long word an error, so word errors are coarse and weight long words
+# heavily; character edits give partial credit and more granularity. Report the order: the
+# word-level model was frozen and fitted first.
+#
+# Identical to confirmatory.yaml except:
+#   outcome      char_edits instead of errors
+#   length       log_char_length, log(ref_chars / 120, the median), instead of log_length
+#                (words); its coefficient is the elasticity of character edits in length
+# All covariates, random effects, exclusions, baselines and LRTs are unchanged: bits per char
+# and articulation rate (characters per active second) are already per character.
+#
+# (1 | fold) is kept, as in confirmatory.yaml, although its variance was at zero in every
+# word-level fit. Fallback rule, fixed before fitting: if the fold sd is at the boundary and
+# the standard errors are not finite (summary.json: standard_errors_finite), refit without
+# (1 | fold) and report that fit, after checking that its log-likelihood and estimates match
+# this one's (a variance at zero gives the same maximum).
+#
+# Sensitivity fits, if run, mirror the word-level ones (fold fixed, no rate, per-dyad slope,
+# uncapped, no runaway), under the same fallback rule.
+name: confirmatory_char
+length: predictor
+formula: >-
+  char_edits ~ log_char_length + exposure_within + exposure_between + transcriber + sample_rate
+  + z_piece_bits_per_char + level_within_db + I(level_within_db^2) + log_char_rate
+  + (1 | fold) + (1 | dyad/fold/session)
+exclude:
+  transcriber: ["03915886"]
+  sample_rate: ["16000"]
+reference_levels:
+  transcriber: "38f6f23e"
+  sample_rate: "32000"
+lrt_terms:
+  - exposure_within
+  - transcriber
+  - sample_rate
+  - z_piece_bits_per_char
+  - "level_within_db + I(level_within_db^2)"
+  - log_char_rate
