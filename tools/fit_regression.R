@@ -25,6 +25,10 @@
 # dharma.png and model.rds. Run in the asr-r env (environment-r.yml):
 #   Rscript tools/fit_regression.R --frame outputs/regression/frame.csv \
 #     --spec configs/regression/<spec>.yaml --output-dir outputs/regression/fits/<spec>
+# --optimizer picks the optimizer for the fit and its LRT refits: nlminb (glmmTMB's default),
+# bfgs (optim's BFGS) or nelder-mead (optim's Nelder-Mead). It is not part of the model, so it
+# is an argument rather than a spec option; try another when a variance at the boundary leaves
+# the covariance matrix non-finite (summary.json: standard_errors_finite).
 # With --dry-run, nothing is fitted: the spec is checked against the frame (exclusions, the
 # formula's variables, missing values, factor levels) and the result is printed.
 
@@ -146,7 +150,13 @@ maximized_log_likelihood <- function(fit) {
   -fit$fit$objective
 }
 
-likelihood_ratio_tests <- function(fit, formula, frame, terms) {
+OPTIMIZERS <- list(
+  nlminb = glmmTMBControl(),
+  bfgs = glmmTMBControl(optimizer = optim, optArgs = list(method = "BFGS")),
+  "nelder-mead" = glmmTMBControl(optimizer = optim, optArgs = list(method = "Nelder-Mead"))
+)
+
+likelihood_ratio_tests <- function(fit, formula, frame, terms, control) {
   # refit without each term (all of a factor's levels at once) and compare maximized
   # log-likelihoods; refit explicitly rather than with update(), which re-evaluates the
   # original call outside this function. A reduced fit with a non-positive-definite Hessian is
@@ -159,7 +169,7 @@ likelihood_ratio_tests <- function(fit, formula, frame, terms) {
   for (term in terms) {
     # parenthesized, so a group such as "a + I(a^2)" is dropped as a whole
     reduced_formula <- update(formula, as.formula(paste0(". ~ . - (", term, ")")))
-    reduced <- glmmTMB(reduced_formula, data = frame, family = nbinom2)
+    reduced <- glmmTMB(reduced_formula, data = frame, family = nbinom2, control = control)
     reduced_converged <- reduced$fit$convergence == 0
     reduced_pd_hessian <- isTRUE(reduced$sdr$pdHess)
     df <- full_parameters - length(reduced$fit$par)
@@ -260,14 +270,19 @@ main <- function() {
   message("fitting ", deparse1(formula), " on ", nrow(frame), " rows")
 
   started <- Sys.time()
-  fit <- glmmTMB(formula, data = frame, family = nbinom2)
+  optimizer <- if (is.null(args$optimizer)) "nlminb" else args$optimizer
+  if (!optimizer %in% names(OPTIMIZERS)) {
+    stop("--optimizer must be one of: ", paste(names(OPTIMIZERS), collapse = ", "))
+  }
+  control <- OPTIMIZERS[[optimizer]]
+  fit <- glmmTMB(formula, data = frame, family = nbinom2, control = control)
   fit_seconds <- as.numeric(difftime(Sys.time(), started, units = "secs"))
 
   write.csv(coefficient_table(fit), file.path(args$output_dir, "coefficients.csv"),
             row.names = FALSE)
   write.csv(random_effect_table(fit), file.path(args$output_dir, "random_effects.csv"),
             row.names = FALSE)
-  write.csv(likelihood_ratio_tests(fit, formula, frame, unlist(spec$lrt_terms)),
+  write.csv(likelihood_ratio_tests(fit, formula, frame, unlist(spec$lrt_terms), control),
             file.path(args$output_dir, "lrt.csv"), row.names = FALSE)
 
   summary_record <- list(
@@ -282,6 +297,10 @@ main <- function() {
     theta = sigma(fit),
     converged = fit$fit$convergence == 0,
     positive_definite_hessian = fit$sdr$pdHess,
+    # pdHess can be TRUE while the covariance matrix is still NaN, when a variance sits so
+    # close to zero that inverting the Hessian breaks down numerically
+    standard_errors_finite = all(is.finite(sqrt(diag(vcov(fit)$cond)))),
+    optimizer = optimizer,
     fit_seconds = fit_seconds,
     glmmtmb_version = as.character(packageVersion("glmmTMB")),
     dharma = dharma_checks(fit, args$output_dir)
