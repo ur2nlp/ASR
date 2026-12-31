@@ -3,12 +3,17 @@
 The LaTeX counterpart of `tools/summarize_fit.py`, with the same contents: model statistics,
 fixed effects (estimate, SE, z, p, rate ratio, 95% Wald CI), the vertex of any quadratic term,
 likelihood-ratio tests, random-effect standard deviations, and the DHARMa residual checks. Each
-is a `table` environment with a caption and a label (`tab:<spec name>-<table>`), written to
+is a `table` environment with a caption and a label (`tab:<spec name>-<table>`) below the
+tabular, written to
 `results.tex` beside the fit's outputs, for `\\input{}` into a document that loads `booktabs`.
 
 Terms, groups and factor levels are shown by their labels in a YAML file (default
 `configs/regression/labels.yaml`; see its header for the format); anything without a label is
 shown as its escaped R name in `\\texttt`. `--labels none` shows every name raw.
+
+Terms with p below `--bold-below` (default 0.05; 0 turns it off) have their estimate and p set
+in bold, in the fixed-effects table (β, p and rate ratio) and the likelihood-ratio table (χ²
+and p).
 
 Usage:
     python -m tools.latex_fit_tables outputs/regression/fits/<spec> \\
@@ -47,6 +52,8 @@ LATEX_SPECIAL_CHARACTERS = {
 }
 
 DEFAULT_LABELS = Path("configs/regression/labels.yaml")
+
+DEFAULT_BOLD_BELOW = 0.05
 
 SCIENTIFIC = re.compile(r"(?P<mantissa>-?\d+(?:\.\d+)?)e(?P<exponent>[+-]?\d+)")
 
@@ -101,6 +108,13 @@ def load_labels(path: Path | None) -> Labeller:
     return Labeller(yaml.safe_load(path.read_text()))
 
 
+def bold(cell: str) -> str:
+    """Set a table cell in bold, math included (\\boldmath is scoped to the cell)."""
+    if cell == "---":
+        return cell
+    return rf"\boldmath{cell}" if cell.startswith("$") else rf"\textbf{{{cell}}}"
+
+
 def number(text: str) -> str:
     """Convert a formatted number to LaTeX math: minus signs, x 10^n, and < bounds.
 
@@ -152,8 +166,6 @@ def table(
     lines = [
         r"\begin{table}[ht]",
         r"\centering",
-        rf"\caption{{{caption}}}",
-        rf"\label{{{label}}}",
         rf"\begin{{tabular}}{{{column_spec}}}",
         r"\toprule",
         " & ".join(header) + r" \\",
@@ -161,7 +173,14 @@ def table(
     ]
     for row in rows:
         lines.append(" & ".join(row) + r" \\")
-    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}", ""]
+    lines += [
+        r"\bottomrule",
+        r"\end{tabular}",
+        rf"\caption{{{caption}}}",
+        rf"\label{{{label}}}",
+        r"\end{table}",
+        "",
+    ]
     return "\n".join(lines)
 
 
@@ -172,6 +191,7 @@ def render(
     lrt: list[dict],
     simulations: int,
     label: Labeller | None = None,
+    bold_below: float = DEFAULT_BOLD_BELOW,
 ) -> str:
     """Render a fit's outputs as LaTeX booktabs tables.
 
@@ -182,11 +202,20 @@ def render(
         lrt: Rows of lrt.csv.
         simulations: Number of DHARMa simulations, for the floor of simulated p values.
         label: Maps term and group names to LaTeX labels (default: every name raw).
+        bold_below: Set a term's estimate, p and rate ratio in bold when p is below this
+            (0: never).
 
     Returns:
         The LaTeX source: a comment with the formula, then one table environment per table.
     """
     label = label or Labeller()
+
+    def emphasize(cells: list[str], p: float) -> list[str]:
+        # NaN compares False, so a missing p is never bold
+        if p < bold_below:
+            return [bold(cell) for cell in cells]
+        return cells
+
     name = summary["name"]
     label_prefix = f"tab:{re.sub(r'[^A-Za-z0-9]+', '-', name)}"
     caption_name = code(name)
@@ -222,14 +251,23 @@ def render(
     for row in coefficients:
         lower = to_float(row["rate_ratio_lower"])
         upper = to_float(row["rate_ratio_upper"])
+        p = to_float(row["p"])
+        estimate, p_cell, rate_ratio = emphasize(
+            [
+                number(f"{to_float(row['estimate']):.4f}"),
+                number(format_p(p)),
+                number(f"{to_float(row['rate_ratio']):.3f}"),
+            ],
+            p,
+        )
         fixed_rows.append(
             [
                 label(row["term"]),
-                number(f"{to_float(row['estimate']):.4f}"),
+                estimate,
                 number(f"{to_float(row['std_error']):.4f}"),
                 number(f"{to_float(row['z']):.2f}"),
-                number(format_p(to_float(row["p"]))),
-                number(f"{to_float(row['rate_ratio']):.3f}"),
+                p_cell,
+                rate_ratio,
                 f"${lower:.3f}$--${upper:.3f}$",
             ]
         )
@@ -259,12 +297,16 @@ def render(
         lrt_rows = []
         for row in lrt:
             chisq = to_float(row["chisq"])
+            p = to_float(row["p"])
+            chisq_cell, p_cell = emphasize(
+                [number("n/a" if math.isnan(chisq) else f"{chisq:.2f}"), number(format_p(p))], p
+            )
             lrt_rows.append(
                 [
                     label(row["term"]),
                     number(row["df"]),
-                    number("n/a" if math.isnan(chisq) else f"{chisq:.2f}"),
-                    number(format_p(to_float(row["p"]))),
+                    chisq_cell,
+                    p_cell,
                     escape(reduced_fit_status(row)),
                 ]
             )
@@ -345,6 +387,12 @@ def main() -> None:
         help="Labels YAML for terms and groups, or 'none' to show the R names.",
     )
     parser.add_argument(
+        "--bold-below",
+        type=float,
+        default=DEFAULT_BOLD_BELOW,
+        help="Bold the estimate, p and rate ratio of terms with p below this; 0 turns it off.",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -360,6 +408,7 @@ def main() -> None:
         read_csv(args.fit_dir / "lrt.csv"),
         args.simulations,
         load_labels(None if args.labels == "none" else Path(args.labels)),
+        args.bold_below,
     )
     output = args.output or args.fit_dir / "results.tex"
     output.write_text(document)

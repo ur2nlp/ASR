@@ -6,6 +6,7 @@ from pathlib import Path
 from tools.latex_fit_tables import (
     DEFAULT_LABELS,
     Labeller,
+    bold,
     code,
     escape,
     load_labels,
@@ -79,8 +80,13 @@ def test_render_tables():
     assert document.count(r"\toprule") == document.count(r"\bottomrule") == 5
     assert r"\label{tab:confirmatory-fixed}" in document
     assert r"Rows & 42{,}805 \\" in document
-    assert r"\texttt{I(x\^{}2)} & $0.0005$" in document
-    assert r"$<10^{-300}$" in document
+    # p = 0 is below 0.05: estimate, p and rate ratio in bold, the other columns not
+    assert r"\texttt{I(x\^{}2)} & \boldmath$0.0005$ & $0.0010$" in document
+    assert r"\boldmath$<10^{-300}$ & \boldmath$1.001$ & $1.000$--$1.100$" in document
+    # caption and label follow the tabular
+    fixed = document[document.index(r"\label{tab:confirmatory-model}") :]
+    assert fixed.index(r"\end{tabular}") < fixed.index(r"\caption{Fixed effects")
+    assert fixed.index(r"\caption{Fixed effects") < fixed.index(r"\label{tab:confirmatory-fixed}")
     assert r"\texttt{x + I(x\^{}2)} & $2$ & --- & --- & non-PD Hessian \\" in document
     assert r"\texttt{session:fold:dyad}" in document
     # the vertex: -0.002 / (2 * 0.0005)
@@ -122,3 +128,29 @@ def test_shipped_labels_cover_the_confirmatory_terms():
     ]
     for term in terms:
         assert not label(term).startswith(r"\texttt"), term
+
+
+def test_bold():
+    assert bold("$-0.24$") == r"\boldmath$-0.24$"
+    assert bold("text") == r"\textbf{text}"
+    assert bold("---") == "---"
+
+
+def test_bold_threshold_overridable():
+    summary = {
+        "name": "m", "formula": "y ~ x", "family": "nbinom2", "rows": 10,
+        "log_likelihood": -1.0, "aic": 4.0, "bic": 5.0, "theta": 1.0, "converged": True,
+        "positive_definite_hessian": True, "fit_seconds": 1.0, "glmmtmb_version": "1.1.14",
+    }
+    coefficients = [
+        {"term": "x", "estimate": "0.1", "std_error": "0.04", "z": "2.5", "p": "0.03",
+         "rate_ratio": "1.105", "rate_ratio_lower": "1.0", "rate_ratio_upper": "1.2"},
+    ]
+    lrt = [{"term": "x", "df": "1", "chisq": "6.1", "p": "0.03"}]
+    default = render(summary, coefficients, [], lrt, simulations=250)
+    assert r"\boldmath$0.1000$" in default
+    assert r"\boldmath$6.10$ & \boldmath$0.030$" in default
+    strict = render(summary, coefficients, [], lrt, simulations=250, bold_below=0.01)
+    assert r"\boldmath" not in strict
+    off = render(summary, coefficients, [], lrt, simulations=250, bold_below=0)
+    assert r"\boldmath" not in off

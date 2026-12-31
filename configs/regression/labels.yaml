@@ -8,7 +8,8 @@
 # levels:  optional display names for a factor's levels
 terms:
   "(Intercept)": "Intercept"
-  log_length: "Log length"
+  log_length: "Log length (words)"
+  log_char_length: "Log length (characters)"
   exposure_within: "Exposure, within dyad (h)"
   exposure_between: "Exposure, between dyads (h)"
   z_piece_bits_per_char: "Bits per character ($z$)"
@@ -24,7 +25,10 @@ terms:
   dyad: "Dyad"
   "fold:dyad": "Dyad $\\times$ fold"
   "session:fold:dyad": "Session"
-  # the per-dyad slope's group, as glmmTMB names a second term on the same grouping factor
+  # with a second term on the same grouping factor (the per-dyad slope), glmmTMB names the
+  # nested groups with dots and the slope's group dyad.1
+  "fold.dyad": "Dyad $\\times$ fold"
+  "session.fold.dyad": "Session"
   "dyad.1": "Dyad (exposure slope)"
 factors:
   transcriber: "Transcriber"
